@@ -12,7 +12,8 @@
     "test:e2e": "node scripts/e2e.mjs",
     "setup": "node scripts/setup.mjs",
     "accuracy": "vitest run --config scripts/accuracy.config.mts",
-    "local": "node scripts/local.mjs"
+    "local": "node scripts/local.mjs",
+    "model": "npm ci --prefix detector && node detector/setup.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",

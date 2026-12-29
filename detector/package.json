@@ -1,0 +1,6 @@
+{
+  "name": "blifark-offline-detector",
+  "private": true,
+  "type": "module",
+  "dependencies": { "@huggingface/transformers": "4.4.0", "sharp": "^0.35.6" }
+}

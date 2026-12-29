@@ -22,7 +22,7 @@ Screenshots use a drawn test photo and the test AI server.
 
 Password reset emails work in the same browser by default. To let the link open on any device, change the Supabase "Reset password" template link to `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery`. Supabase's built-in email is heavily rate-limited, so connect your own SMTP service before launch.
 
-**Without online accounts:** with Docker running, start `npx supabase start -x realtime,imgproxy,studio,postgres-meta,logflare,vector,edge-runtime,supavisor`, then `npm run local`, and open http://localhost:3000. Data stays on your computer. Without an AI key, open a photo and mark things by hand; asking and guidance then work as usual.
+**Without online accounts:** with Docker running, start `npx supabase start -x realtime,imgproxy,studio,postgres-meta,logflare,vector,edge-runtime,supavisor`, then `npm run local`, and open the address it prints. Data stays on your computer. Without an AI key it uses the offline detector below if you have run `npm run model`; otherwise open a photo and mark things by hand.
 
 ## Deploy
 
@@ -40,8 +40,10 @@ Before you open it to the public:
 
 | Variable | Meaning |
 |---|---|
-| `AI_PROVIDER` | `anthropic` or `gemini`. Empty means whichever key is set. |
+| `AI_PROVIDER` | `anthropic`, `gemini`, or `local` for the offline detector. Empty means whichever key is set. |
 | `AI_MODEL` | Empty means `claude-opus-5-6` or `gemini-3.8-flash`. |
+
+**Offline detector (no key):** `npm run model` downloads [OWLv2](https://huggingface.co/Xenova/owlv2-base-patch16-ensemble) (about 160 MB, plus its packages in `detector/`), and `npm run local` starts it. Photos never leave the computer. It only looks for the list of things in `src/lib/ai/local.ts`, takes about 25 seconds per photo on a laptop, cannot tell two similar things apart, and does not run on Vercel. Use an AI key for a public launch.
 
 To add a provider, implement `Provider` in `src/lib/ai/provider.ts` and list it in `src/lib/ai/index.ts`. Google says Gemini free-tier content may be used to improve its products, so use a paid tier for photos of a home.
 

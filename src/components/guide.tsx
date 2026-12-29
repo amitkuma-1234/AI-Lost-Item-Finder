@@ -16,7 +16,7 @@ export function Guide({ id, title, seen, steps, photo, lang, setting, rooms, fro
   useEffect(() => { if (mode === "guide") speak(step.speech, lang); }, [step, lang, mode]);
   const found = useCallback(() => { setMode("found"); navigator.vibrate?.([40, 60, 90]); speak(lang === "en" ? "Great! Glad you found it." : "बहुत बढ़िया! मिल गई।", lang); }, [lang]);
   const [heard, setHeard] = useState("");
-  const { orb, supported, listening, interim, error: micError, start, stop } = useVoice(setting, (t) => {
+  const { orb, supported, listening, opening, interim, error: micError, start, stop } = useVoice(setting, (t) => {
     const x = parseIntent(t).type; setHeard("");
     if (x === "next") { if (!last) setI(i + 1); } else if (x === "repeat") speak(step.speech, lang); else if (x === "found") found(); else if (x === "not_there") setMode("missing"); else setHeard(`I heard “${t}”. Say aage, phir se or mil gaya.`);
   });
@@ -32,5 +32,5 @@ export function Guide({ id, title, seen, steps, photo, lang, setting, rooms, fro
     {(heard || micError) && <p role="alert" className="text-soft">{heard || micError}</p>}
     <div className="grid grid-cols-2 gap-2">{last ? <button className="btn btn-main" onClick={found}>Mil gaya</button> : <button className="btn btn-main" onClick={() => setI(i + 1)}>Aage</button>}<button className="btn" onClick={() => speak(step.speech, lang)}>Phir se</button>
       <button className="btn" onClick={() => setMode("missing")}>Not there</button><Link className="btn" href={`/live/${id}?lang=${lang}`}>Live look</Link>{i > 0 && <button className="btn" onClick={() => setI(i - 1)}>Previous step</button>}
-      {supported && <button ref={orb} className={`btn ${i > 0 ? "" : "col-span-2"}`} onClick={listening ? stop : start}><Icon name={listening ? "stop" : "mic"} />{listening ? interim || "Listening…" : "Say it"}</button>}</div></div>;
+      {supported && <button ref={orb} className={`btn ${i > 0 ? "" : "col-span-2"}`} onClick={listening ? stop : start}><Icon name={listening ? "stop" : "mic"} />{listening ? interim || (opening ? "Starting…" : "Listening…") : "Say it"}</button>}</div></div>;
 }

@@ -127,3 +127,13 @@ test("public pages work without an account, on phone and desktop", async ({ page
   }
   expect((await request.get("/spaces", { maxRedirects: 0 })).status()).toBe(307); expect((await request.get("/api/photos")).status()).toBe(401);
 });
+
+test("a microphone that never opens is reported", async ({ page, context }) => {
+  await context.grantPermissions(["microphone"]);
+  await page.addInitScript(() => { class R { start() {} stop() {} abort() {} } Object.assign(window, { SpeechRecognition: R, webkitSpeechRecognition: R }); });
+  await signup(page, "Tara"); await addSpace(page, "Bedroom"); await upload(page, "1000x750", "2026:12:20 10:00:00", /2 things found/); await page.goto("/home");
+  await page.getByRole("button", { name: "Ask by voice" }).click({ force: true });
+  await expect(page.getByText("Starting the microphone")).toBeVisible();
+  await expect(page.getByText("The microphone did not start")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("button", { name: "Ask by voice" })).toBeEnabled();
+});

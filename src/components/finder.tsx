@@ -36,8 +36,8 @@ export function Finder({ name, setting, examples }: { name: string; setting: Lan
     } catch (e) { setTurn(null); setText(said); setError((e instanceof Error && !(e instanceof TypeError) && e.message) || "No connection. Check your internet and try again."); }
     finally { setBusy(false); }
   }
-  const { orb, supported, listening, interim, error: micError, start, stop } = useVoice(setting, ask);
-  const status = busy ? "Looking through your photos…" : listening ? interim || "Listening…" : supported ? "Tap and ask" : "Type your question below";
+  const { orb, supported, listening, opening, interim, error: micError, start, stop } = useVoice(setting, ask);
+  const status = busy ? "Looking through your photos…" : listening ? interim || (opening ? "Starting the microphone. Allow it if your browser asks." : "Listening…") : supported ? "Tap and ask" : "Type your question below";
 
   return <div className="grid gap-6">
     <h1 className="text-center">{name ? `${name}, what did you lose?` : "What did you lose?"}</h1>

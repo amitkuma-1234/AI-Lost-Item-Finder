@@ -4,11 +4,12 @@ import type { Lang, LangSetting } from "@/lib/types";
 
 type Result = { isFinal: boolean; 0: { transcript: string } };
 type Recognition = EventTarget & { lang: string; interimResults: boolean; continuous: boolean; start(): void; stop(): void; abort(): void;
-  onresult: ((e: { results: ArrayLike<Result> }) => void) | null; onerror: ((e: { error: string }) => void) | null; onend: (() => void) | null };
+  onresult: ((e: { results: ArrayLike<Result> }) => void) | null; onerror: ((e: { error: string }) => void) | null; onend: (() => void) | null; onaudiostart: (() => void) | null };
 const engine = () => {
   const w = window as unknown as { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition };
   return w.SpeechRecognition ?? w.webkitSpeechRecognition;
 };
+const MIC_WAIT = 8; // seconds an allowed microphone may take to open
 const never = () => () => {};
 const ERRORS: Record<string, string> = {
   "not-allowed": "The microphone is blocked. Allow it in your browser settings, or type instead.", "service-not-allowed": "Voice is not available in this browser. Please type instead.",
@@ -18,7 +19,7 @@ const ERRORS: Record<string, string> = {
 /** Speech to text, with a sound level for the orb. Falls back to typing where the browser has no support. */
 export function useVoice(setting: LangSetting, onText: (text: string) => void) {
   const supported = useSyncExternalStore(never, () => !!engine(), () => false);
-  const [listening, setListening] = useState(false), [interim, setInterim] = useState(""), [error, setError] = useState("");
+  const [listening, setListening] = useState(false), [opening, setOpening] = useState(false), [interim, setInterim] = useState(""), [error, setError] = useState("");
   const orb = useRef<HTMLButtonElement>(null), rec = useRef<Recognition | null>(null), cleanup = useRef<() => void>(() => {}), latest = useRef(onText);
   useEffect(() => { latest.current = onText; });
   const level = (v: number) => orb.current?.style.setProperty("--level", v.toFixed(2));
@@ -47,11 +48,19 @@ export function useVoice(setting: LangSetting, onText: (text: string) => void) {
     let final = "";
     r.onresult = (e) => { const list = Array.from(e.results); const text = list.map((x) => x[0].transcript).join(""); setInterim(text); if (list.every((x) => x.isFinal)) final = text; level(0.4 + Math.random() * 0.6); };
     r.onerror = (e) => { if (e.error !== "aborted") setError(ERRORS[e.error] ?? "Voice did not work. Please type instead."); };
-    r.onend = () => { rec.current = null; cleanup.current(); cleanup.current = () => {}; level(0); setListening(false); setInterim(""); if (final.trim()) latest.current(final.trim()); };
-    try { r.start(); setListening(true); void meter(); } catch { rec.current = null; setError("Voice did not start. Please try again."); }
+    let waited = 0;
+    // Chrome can hang without any error when the microphone does not open. Time spent on the permission question does not count.
+    const watch = setInterval(async () => {
+      const allowed = await navigator.permissions?.query({ name: "microphone" as PermissionName }).then((p) => p.state === "granted", () => true);
+      if (rec.current === r && allowed !== false && ++waited >= MIC_WAIT) { clearInterval(watch); r.onend?.(); r.abort(); setError("The microphone did not start. Close other apps that use it or restart the browser, or type instead."); }
+    }, 1000);
+    const opened = () => { clearInterval(watch); setOpening(false); };
+    r.onaudiostart = opened;
+    r.onend = () => { opened(); if (rec.current !== r) return; rec.current = null; cleanup.current(); cleanup.current = () => {}; level(0); setListening(false); setInterim(""); if (final.trim()) latest.current(final.trim()); };
+    try { r.start(); setListening(true); setOpening(true); void meter(); } catch { opened(); rec.current = null; setError("Voice did not start. Please try again."); }
   }, [setting, meter]);
-  useEffect(() => () => { rec.current?.abort(); cleanup.current(); if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel(); }, []);
-  return { supported, listening, interim, error, orb, start, stop };
+  useEffect(() => () => { const r = rec.current; rec.current = null; r?.onend?.(); r?.abort(); cleanup.current(); if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel(); }, []);
+  return { supported, listening, opening, interim, error, orb, start, stop };
 }
 
 /** Reads text aloud. Hinglish arrives as Devanagari because Hindi voices need it. */

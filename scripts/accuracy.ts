@@ -30,7 +30,7 @@ it("measures detection on real photos", async () => {
       const img = await cleanPhoto(readFileSync(`${DIR}/${f}`)), found = await detect(img, "room"); times.push((Date.now() - start) / 1000);
       const s = Math.max(img.width, img.height) / 1000, marks = found.map((d, i) => `<rect x="${d.x * img.width}" y="${d.y * img.height}" width="${d.w * img.width}" height="${d.h * img.height}" fill="none" stroke="#00e5ff" stroke-width="${3 * s}"/><text x="${d.x * img.width + 4 * s}" y="${d.y * img.height + 24 * s}" font-size="${24 * s}" font-family="sans-serif" font-weight="700" fill="#fff" stroke="#000" stroke-width="${5 * s}" paint-order="stroke">${i + 1}</text>`).join("");
       const name = `${f.replace(/\W+/g, "-")}.jpg`; await sharp(img.data).composite([{ input: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${img.width}" height="${img.height}">${marks}</svg>`) }]).jpeg({ quality: 85 }).toFile(`${OUT}/${name}`);
-      html += `<img src="${name}"><ol>${found.map((d) => `<li>${esc(d.label)} (${Math.round(d.confidence * 100)}%), ${esc(d.area.en)}, ${esc(d.spot.en)}</li>`).join("")}</ol>`;
+      html += `<img src="${name}"><ol>${found.map((d) => `<li>${esc(d.label)} (${Math.round(d.confidence * 100)}%), ${esc(d.area?.en ?? "")}, ${esc(d.spot?.en ?? "")}</li>`).join("")}</ol>`;
       const mine = want.get(f.toLowerCase());
       if (mine) {
         const ok = new Set(mine.flatMap((t) => hits(t, found, f))); // "chaabi" and "car key" may be the same thing
