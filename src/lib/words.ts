@@ -29,7 +29,7 @@ card|cards|id|aadhaar|aadhar|adhar|license|licence|passport|कार्ड|आ�
 paper|papers|document|documents|kagaz|kaagaz|file|कागज|दस्तावेज|फाइल
 pen|kalam|pencil|पेन|कलम
 scissors|scissor|kainchi|kenchi|कैंची
-medicine|medicines|dawai|dawa|tablet|tablets|pills|दवाई|दवा
+medicine|medicines|dawai|dawa|pills|दवाई|दवा
 cup|mug|pyala|कप|मग|प्याला
 glass|tumbler|गिलास
 spoon|chamach|chammach|चम्मच

@@ -13,7 +13,7 @@ eyeglasses|चश्मा|chashma,glasses,specs
 sunglasses|धूप का चश्मा|chashma,glasses
 mobile phone|फ़ोन|phone,mobile,smartphone,मोबाइल|smartphone
 laptop|लैपटॉप|computer
-tablet|टैबलेट|ipad,tab,tablet computer|ipad
+tablet|टैबलेट|ipad,tab|ipad
 computer mouse|माउस|mouse
 keyboard|कीबोर्ड|keyboard
 charger|चार्जर|adapter
@@ -61,7 +61,7 @@ cricket bat|बल्ला|balla,bat
 game controller|गेम कंट्रोलर|controller,joystick,gamepad
 rubik's cube|रूबिक क्यूब|cube,rubik,puzzle,toy,khilona,खिलौना|toy cube
 toy|खिलौना|khilona
-medicine|दवाई|dawai,tablets,दवा
+medicine|दवाई|dawai,pills,दवा
 comb|कंघी|kanghi,hairbrush
 toothbrush|टूथब्रश|brush
 flashlight|टॉर्च|torch

@@ -114,5 +114,6 @@ describe("offline detector results", () => {
     const { tidy } = await import("@/lib/ai/local"), { search } = await import("@/lib/search"), { contentWords } = await import("@/lib/words");
     const one = (label: string) => tidy([raw(label, 0.9, [0.1, 0.1, 0.3, 0.3])]).map((f) => ({ ...f, id: "1", photo_id: "p", space_id: "s", source: "ai" as const, seen_at: "2026-01-01T00:00:00Z" }));
     for (const [label, asked] of [["key", "Meri car ki key kahan hai?"], ["key", "मेरी कार की चाबी कहां है"], ["basketball", "meri basketball kahan hai"], ["football", "meri ball kahan hai"], ["rubik's cube", "mera cube kahan hai"], ["thermos flask", "paani ki bottle kahan hai"], ["ball", "gend kahan hai"], ["camera", "मेरा कैमरा कहां है"], ["mobile phone", "mera phone kahan hai"], ["notebook", "meri copy kahan hai"], ["backpack", "mera bag kahan hai"], ["headphones", "mera headphone kahan hai"], ["bottle", "paani ki botal kahan hai"], ["wristwatch", "where is my watch"], ["eyeglasses", "mera chashma kahan hai"]]) expect(search(contentWords(asked), one(label), [], []).hits, asked).toHaveLength(1);
+    for (const [label, asked] of [["tablet", "mera laptop kahan hai"], ["tablet", "meri dawai kahan hai"], ["laptop", "mera tablet kahan hai"]]) expect(search(contentWords(asked), one(label), [], []).hits, asked).toHaveLength(0);
   });
 });
