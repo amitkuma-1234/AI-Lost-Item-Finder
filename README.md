@@ -13,7 +13,7 @@ Screenshots use a drawn test photo and the test AI server.
 ## Set up
 
 1. Install Node 22.13 or newer, then run `npm install`.
-2. Create a project at [supabase.com](https://supabase.com). Run `npx supabase login`, `npx supabase link`, then `npx supabase db push` to create the tables, privacy rules and private photo storage.
+2. Create a project at [supabase.com](https://supabase.com). Run `npx supabase login`, `npx supabase link`, then `npx supabase db push --remote` to create the tables, privacy rules and private photo storage.
 3. Copy `.env.example` to `.env.local` and fill it in. You need one AI key: Anthropic **or** Gemini.
 4. In Supabase, open Authentication > URL Configuration. Set your site address and add `http://localhost:3000/**` and `https://YOUR-DOMAIN/**` as redirect URLs.
 5. Run `npm run dev` and open http://localhost:3000.
