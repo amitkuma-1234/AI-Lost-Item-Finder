@@ -13,8 +13,8 @@ Screenshots use a drawn test photo and the test AI server.
 ## Set up
 
 1. Install Node 22.13 or newer, then run `npm install`.
-2. Create a project at [supabase.com](https://supabase.com). Run `npx supabase login`, `npx supabase link`, then `npx supabase db push --remote` to create the tables, privacy rules and private photo storage.
-3. Copy `.env.example` to `.env.local` and fill it in. You need one AI key: Anthropic **or** Gemini.
+2. Create a project at [supabase.com](https://supabase.com) and one AI key: Anthropic **or** Gemini.
+3. Run `npm run setup` (on Windows you can double-click `setup.cmd`). It asks for each key, writes `.env.local`, checks that every key works, logs you in to Supabase, and creates the tables, privacy rules and private photo storage. `npm run setup -- --check` only checks.
 4. In Supabase, open Authentication > URL Configuration. Set your site address and add `http://localhost:3000/**` and `https://YOUR-DOMAIN/**` as redirect URLs.
 5. Run `npm run dev` and open http://localhost:3000.
 
@@ -23,6 +23,14 @@ Password reset emails work in the same browser by default. To let the link open 
 ## Deploy
 
 Import this repository at [vercel.com/new](https://vercel.com/new), add the variables from `.env.example`, and set `NEXT_PUBLIC_SITE_URL` to the public address. Camera and microphone need HTTPS, which Vercel provides.
+
+Before you open it to the public:
+
+- Add your address under Supabase > Authentication > URL Configuration.
+- Connect your own SMTP service in Supabase, or most sign-up emails will not arrive.
+- Set `NEXT_PUBLIC_CONTACT_EMAIL`, and have someone qualified read the [privacy page](src/app/privacy/page.tsx). It describes what the code does, but it is not legal advice.
+- Measure detection on real photos (below) and set a spending limit with your AI provider.
+- Check that the name is free to use as a trademark.
 
 ## Choose the AI
 
@@ -38,7 +46,12 @@ To add a provider, implement `Provider` in `src/lib/ai/provider.ts` and list it 
 | Command | What it checks |
 |---|---|
 | `npm test` | Search, language, moved items, navigation, and the database privacy rules on a real in-memory Postgres |
-| `npm run test:e2e` | The whole app in Chrome against a local Supabase (`npx supabase start`, needs Docker). Only the paid AI is replaced by a test server. |
+| `npm run test:e2e` | The whole app in Chrome against a local Supabase (needs Docker; first run `npx supabase start -x realtime,imgproxy,studio,postgres-meta,logflare,vector,edge-runtime,supavisor`). Only the paid AI is replaced by a test server. |
+| `npm run accuracy` | The real AI on your own photos. This costs money. |
+
+GitHub runs the first two, plus lint and type checks, on every push.
+
+**Measure detection:** put JPG, PNG or WebP photos in `test-photos/` (never committed) and list what each contains in `test-photos/expected.txt`, for example `bedroom.jpg: car key, wallet, chashma`. The command reports how many were found and draws every box in `test-photos/results/report.html`.
 
 ## Known limits
 

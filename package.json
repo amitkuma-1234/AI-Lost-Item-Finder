@@ -1,6 +1,6 @@
 {
   "name": "blifark-ai",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -9,7 +9,9 @@
     "lint": "eslint",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "test:e2e": "node scripts/e2e.mjs"
+    "test:e2e": "node scripts/e2e.mjs",
+    "setup": "node scripts/setup.mjs",
+    "accuracy": "vitest run --config scripts/accuracy.config.mts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",

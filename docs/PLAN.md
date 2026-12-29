@@ -21,7 +21,8 @@ Keys live in `.env.local` on your computer and in the host's settings. They neve
 3. Voice and text search in Hindi, English and Hinglish, boxed results, naming, moved items
 4. Home map, guided navigation, live look
 5. "Before I leave", family sharing, stale room reminders, room scan
-6. Accuracy test on real photos, screenshots, deployment
+6. Launch pages, setup and accuracy tools, automatic tests on GitHub
+7. With real keys: accuracy test on real photos, then deployment
 
 ## Main decisions
 

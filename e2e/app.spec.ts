@@ -10,7 +10,7 @@ test("find, name, guide, move, confirm", async ({ page }) => {
     class R { onresult: ((e: object) => void) | null = null; onend: (() => void) | null = null; onerror = null; start() { setTimeout(() => { this.onresult?.({ results: [Object.assign([{ transcript: "मेरी कार की चाबी कहां है" }], { isFinal: true })] }); this.onend?.(); }, 300); } stop() {} abort() {} }
     Object.assign(window, { SpeechRecognition: R, webkitSpeechRecognition: R });
   });
-  if (SHOTS) { await page.goto("/"); await page.waitForTimeout(500); await page.screenshot(shot("landing")); }
+  if (SHOTS) { await page.goto("/"); await page.waitForTimeout(2500); await page.screenshot(shot("landing")); }
   await signup(page, "Asha");
   await expect(page.getByText("Show me your home first")).toBeVisible();
   await addSpace(page, "Bedroom");
@@ -110,4 +110,20 @@ test("live look and room scan with a camera", async ({ page }) => {
   await page.goto(`/spaces/${id}`); await page.getByRole("button", { name: "Scan the whole room" }).click(); await page.getByRole("button", { name: "Start scan" }).click();
   await expect(page.getByText("Photo 2 of 8")).toBeVisible(); await page.getByRole("button", { name: "Finish now" }).click();
   await expect(page.getByText("All done.")).toBeVisible({ timeout: 20_000 }); await expect(page.getByText("0 things found")).toHaveCount(2);
+});
+
+test("public pages work without an account, on phone and desktop", async ({ page, request }) => {
+  for (const size of [{ width: 360, height: 740 }, { width: 1280, height: 800 }]) {
+    await page.setViewportSize(size);
+    for (const [url, title] of [["/", "Lost items. Found intelligently."], ["/privacy", "Privacy"], ["/signup", "Create your account"]]) {
+      await page.goto(url); await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${url} at ${size.width}px`).toBeLessThanOrEqual(0);
+    }
+  }
+  if (SHOTS) { await page.goto("/"); await page.waitForTimeout(2500); await page.screenshot(shot("desktop")); }
+  await page.goto("/"); const image = await page.locator('meta[property="og:image"]').getAttribute("content");
+  for (const [url, type] of [["/robots.txt", "text/plain"], ["/sitemap.xml", "xml"], ["/manifest.webmanifest", "json"], [new URL(image!).pathname, "image/png"]]) {
+    const r = await request.get(url, { maxRedirects: 0 }); expect(r.status(), url).toBe(200); expect(r.headers()["content-type"]).toContain(type);
+  }
+  expect((await request.get("/spaces", { maxRedirects: 0 })).status()).toBe(307); expect((await request.get("/api/photos")).status()).toBe(401);
 });
