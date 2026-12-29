@@ -5,9 +5,10 @@ import { createInvite, leaveSpace, removeMember, removeSpace, renameSpace } from
 import { analyze } from "./uploader";
 import { useAction } from "./use-action";
 
-export function Retry({ id, label }: { id: string; label: string }) {
-  const router = useRouter(), [note, setNote] = useState(""), [busy, setBusy] = useState(false);
-  return <button className="btn w-full" disabled={busy} onClick={async () => { setBusy(true); setNote("Checking…"); try { setNote(await analyze(id)); } catch (e) { setNote((e as Error).message); } setBusy(false); router.refresh(); }}>{note || label}</button>;
+/** `shown` is the reason the photo card already displays, so it is not repeated here. */
+export function Retry({ id, label, shown }: { id: string; label: string; shown?: string | null }) {
+  const router = useRouter(), [note, setNote] = useState(""), [error, setError] = useState(""), [busy, setBusy] = useState(false);
+  return <><button className="btn w-full" disabled={busy} onClick={async () => { setBusy(true); setError(""); setNote("Checking…"); try { setNote(await analyze(id)); } catch (e) { setNote(""); setError(e instanceof TypeError ? "No connection. Try again." : (e as Error).message); } setBusy(false); router.refresh(); }}>{note || label}</button>{error && error !== shown && <p role="alert" className="px-1 pt-2 text-[15px] text-bad">{error}</p>}</>;
 }
 /** A delete button that asks once more in place. */
 export function Confirm({ label, sure, onYes, busy }: { label: string; sure: string; onYes: () => void; busy?: boolean }) {

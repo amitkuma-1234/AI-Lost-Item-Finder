@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { AiError, compare, detect, type Img } from "@/lib/ai";
-import { fail, guarded, quota, UUID } from "@/lib/api";
+import { AI_OFF, fail, guarded, quota, UUID } from "@/lib/api";
 import { getDetections, getItems, getSightings } from "@/lib/data";
 import { crop } from "@/lib/images";
 import { candidates, decide, type Verdict } from "@/lib/matching";
@@ -42,7 +42,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       await db.from("photos").update({ status: "ready" }).eq("id", id);
       return NextResponse.json({ found: found.length, ...moved });
     } catch (e) {
-      await failed(e instanceof AiError && e.code === "config" ? "The AI service is not set up correctly." : "Could not check this photo. Tap to try again.");
+      await failed(e instanceof AiError && e.code === "config" ? AI_OFF : "Could not check this photo. Tap to try again.");
       throw e;
     }
   });

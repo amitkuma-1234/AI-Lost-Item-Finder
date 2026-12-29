@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { AiError } from "./ai";
 import { session, type Db } from "./supabase/server";
 
+export const AI_OFF = "Automatic finding is not available right now. Open the photo to mark things yourself.";
 export const fail = (error: string, status: number) => NextResponse.json({ error }, { status });
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -15,7 +16,7 @@ export async function guarded(req: Request, run: (db: Db, userId: string) => Pro
   try { return await run(db, userId); } catch (e) {
     if (e instanceof AiError) {
       console.error("ai", e.code, e.message);
-      const [text, status] = { config: ["The AI service is not set up correctly.", 503], busy: ["The AI service is busy. Try again in a minute.", 503], refused: ["The AI could not process this photo.", 422], bad_output: ["The AI gave an unclear answer. Try again.", 502] }[e.code] as [string, number];
+      const [text, status] = { config: [AI_OFF, 503], busy: ["The AI service is busy. Try again in a minute.", 503], refused: ["The AI could not process this photo.", 422], bad_output: ["The AI gave an unclear answer. Try again.", 502] }[e.code] as [string, number];
       return fail(text, status);
     }
     console.error(e);
