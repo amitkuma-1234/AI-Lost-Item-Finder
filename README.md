@@ -22,6 +22,8 @@ Screenshots use a drawn test photo and the test AI server.
 
 Password reset emails work in the same browser by default. To let the link open on any device, change the Supabase "Reset password" template link to `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery`. Supabase's built-in email is heavily rate-limited, so connect your own SMTP service before launch.
 
+**Without online accounts:** with Docker running, start `npx supabase start -x realtime,imgproxy,studio,postgres-meta,logflare,vector,edge-runtime,supavisor`, then `npm run local`, and open http://localhost:3000. Data stays on your computer. Without an AI key, open a photo and mark things by hand; asking and guidance then work as usual.
+
 ## Deploy
 
 Import this repository at [vercel.com/new](https://vercel.com/new), add the variables from `.env.example`, and set `NEXT_PUBLIC_SITE_URL` to the public address. Camera and microphone need HTTPS, which Vercel provides.
