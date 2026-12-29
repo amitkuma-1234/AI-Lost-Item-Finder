@@ -7,7 +7,7 @@ const LEFT = say("left of the laptop", "लैपटॉप के बाईं �
 const PHOTOS = {
   "1000x750": [thing("car key", "कार की चाबी", [120, 480, 260, 560], LEFT, [40, 380, 960, 720], "black key, red tag", ["chaabi", "gaadi ki chaabi"]), thing("laptop", "लैपटॉप", [400, 300, 720, 560], CUP, null)],
   "900x700": [thing("car key", "कार की चाबी", [600, 420, 720, 490], CUP, [40, 340, 860, 680], "black key, red tag")],
-  "800x700": [thing("car key", "कार की चाबी", [100, 420, 220, 490], CUP, null, "black key"), thing("key", "चाबी", [500, 420, 620, 490], LEFT, null, "steel key")],
+  "800x700": [thing("car key", "कार की चाबी", [100, 420, 220, 490], CUP, null, "black key"), thing("key", "चाबी", [500, 580, 640, 640], CUP, null, "steel key")],
 };
 let frames = 0;
 createServer(async (req, res) => {

@@ -15,9 +15,9 @@ test("find, name, guide, move, confirm", async ({ page }) => {
   await expect(page.getByText("Show me your home first")).toBeVisible();
   await addSpace(page, "Bedroom");
   await upload(page, "1000x750", "2026:12:20 10:00:00", /2 things found/);
-  await page.goto("/home"); if (SHOTS) await page.screenshot(shot("home"));
+  await page.goto("/home"); await expect(page.getByRole("button", { name: "Ask by voice" })).toBeVisible(); if (SHOTS) await page.screenshot(shot("home"));
 
-  await page.getByRole("button", { name: "Ask by voice" }).click();
+  await page.getByRole("button", { name: "Ask by voice" }).click({ force: true });
   await expect(page.getByTestId("answer")).toContainText("आख़िरी बार Bedroom में");
   await ask(page, "Meri car ki key kahan hai?");
   await expect(page.getByTestId("answer")).toContainText("last seen: Bedroom mein, lakdi ki table par, laptop ke left mein. Photo: 20 December");
@@ -53,7 +53,7 @@ test("find, name, guide, move, confirm", async ({ page }) => {
 test("home map, correction by hand, light mode", async ({ page }) => {
   await signup(page, "Ravi"); await addSpace(page, "Kitchen"); const id = await addSpace(page, "Bedroom");
   await upload(page, "1000x750", "2026:12:20 10:00:00", /2 things found/);
-  await page.goto("/map"); await page.getByLabel("From").selectOption({ label: "Kitchen" }); await page.getByLabel("To").selectOption({ label: "Bedroom" }); await page.getByLabel("What should I say?").fill("Kitchen se right mein"); await page.getByRole("button", { name: "Save" }).click(); await expect(page.getByText("Kitchen to Bedroom")).toBeVisible();
+  await page.goto("/map"); await page.getByRole("combobox", { name: /^From/ }).selectOption({ label: "Kitchen" }); await page.getByRole("combobox", { name: /^To/ }).selectOption({ label: "Bedroom" }); await page.getByLabel("What should I say?").fill("Kitchen se right mein"); await page.getByRole("button", { name: "Save" }).click(); await expect(page.getByText("Kitchen to Bedroom")).toBeVisible();
   await page.goto(`/spaces/${id}`); await page.locator('a[href^="/photos/"]').first().click();
   await page.getByRole("button", { name: "Mark something the AI missed" }).click();
   const c = (await page.getByTestId("canvas").boundingBox())!;
@@ -62,7 +62,7 @@ test("home map, correction by hand, light mode", async ({ page }) => {
   if (SHOTS) await page.screenshot(shot("editor"));
   await page.goto("/home"); await ask(page, "mera batua kahan hai"); await expect(page.getByTestId("match")).toContainText("wallet");
   await page.getByRole("link", { name: "Take me there" }).click(); await page.getByLabel("I am in").selectOption({ label: "Kitchen" }); await expect(page.getByTestId("step")).toHaveText("Kitchen se right mein");
-  await page.goto("/settings"); await page.getByRole("button", { name: "Light", exact: true }).click(); await page.goto("/spaces"); await expect(page.locator("html")).toHaveAttribute("data-theme", "light"); if (SHOTS) await page.screenshot(shot("light"));
+  await page.goto("/settings"); await page.getByRole("button", { name: "Light", exact: true }).click(); await page.goto("/spaces"); await expect(page.locator("html")).toHaveAttribute("data-theme", "light"); await expect(page.getByRole("heading", { name: "Your spaces" })).toBeVisible(); await page.waitForTimeout(800); if (SHOTS) await page.screenshot(shot("light"));
 });
 
 test("privacy, sharing, reset and deletion", async ({ browser }) => {
@@ -99,4 +99,15 @@ test("privacy, sharing, reset and deletion", async ({ browser }) => {
   await a.goto("/settings"); await a.getByRole("button", { name: "Delete my account" }).click(); await a.getByLabel(/to confirm/).fill(email); await a.getByRole("button", { name: "Delete everything" }).click(); await a.waitForURL((u) => u.pathname === "/");
   expect((await db.auth.signInWithPassword({ email, password: PASSWORD })).error?.code).toBe("invalid_credentials");
   const root = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SECRET_KEY!); expect((await root.storage.from("photos").list(space)).data).toEqual([]);
+});
+
+test("live look and room scan with a camera", async ({ page }) => {
+  await signup(page, "Zoya"); const id = await addSpace(page, "Bedroom"); await upload(page, "1000x750", "2026:12:20 10:00:00", /2 things found/);
+  await page.goto("/home"); await ask(page, "where is my car key"); await page.getByRole("link", { name: "Live look" }).click();
+  await expect(page.getByText("I can see the table. Look near it.")).toBeVisible({ timeout: 15_000 }); // landmark first
+  await expect(page.getByText("Look, here it is!")).toBeVisible({ timeout: 15_000 }); // then the item, and it stops spending
+  await expect(page.getByRole("button", { name: "Look again" })).toBeVisible();
+  await page.goto(`/spaces/${id}`); await page.getByRole("button", { name: "Scan the whole room" }).click(); await page.getByRole("button", { name: "Start scan" }).click();
+  await expect(page.getByText("Photo 2 of 8")).toBeVisible(); await page.getByRole("button", { name: "Finish now" }).click();
+  await expect(page.getByText("All done.")).toBeVisible({ timeout: 20_000 }); await expect(page.getByText("0 things found")).toHaveCount(2);
 });

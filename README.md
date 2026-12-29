@@ -6,6 +6,10 @@
 
 Built with Next.js 16, TypeScript, Tailwind 4, Supabase, and a swappable vision AI (Claude or Gemini). See [docs/PLAN.md](docs/PLAN.md) for phases and decisions.
 
+<p align="center"><img src="docs/screenshots/home.png" width="24%" alt="Ask by voice"> <img src="docs/screenshots/found.png" width="24%" alt="Boxed result"> <img src="docs/screenshots/guide.png" width="24%" alt="Guided step"> <img src="docs/screenshots/moved.png" width="24%" alt="Confirming a moved item"> </p>
+
+Screenshots use a drawn test photo and the test AI server.
+
 ## Set up
 
 1. Install Node 22.13 or newer, then run `npm install`.

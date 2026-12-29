@@ -53,18 +53,18 @@ export function Finder({ name, setting, examples }: { name: string; setting: Lan
     <div ref={results} className="grid scroll-mt-4 gap-4">
       {turn && <div className="grid gap-2"><p className="ml-auto max-w-[85%] rounded-3xl rounded-br-md bg-[#0b62e0] px-4 py-2 text-white">{turn.me}</p>
         {turn.reply && <div aria-live="polite" data-testid="answer" className="card rise max-w-[92%] rounded-bl-md text-lg" lang={turn.reply.lang === "hi" ? "hi" : undefined}>{turn.reply.answer}</div>}</div>}
-      {matches.map((m, i) => <MatchCard key={m.detection.id} m={m} lang={lang} first={i === 0} selected={selected === m.detection.id} onSelect={() => setSelected(m.detection.id)} onNamed={(n) => setMatches((l) => l.map((x) => (x.detection.id === m.detection.id ? { ...x, itemName: n } : x)))} />)}
+      {matches.map((m, i) => <MatchCard key={m.detection.id} m={m} lang={lang} first={i === 0} only={matches.length === 1 && turn?.reply?.answer === m.answer} selected={selected === m.detection.id} onSelect={() => setSelected(m.detection.id)} onNamed={(n) => setMatches((l) => l.map((x) => (x.detection.id === m.detection.id ? { ...x, itemName: n } : x)))} />)}
       {matches.length > 0 && <button className="btn" disabled={busy} onClick={() => ask("wahan nahi hai")}>It is not there. Show older places</button>}
       {turn?.reply && !matches.length && turn.reply.intent === "find" && <Link className="btn btn-main" href="/spaces"><Icon name="camera" />Add a new photo</Link>}
     </div>
   </div>;
 }
 
-function MatchCard({ m, lang, first, selected, onSelect, onNamed }: { m: Match; lang: Lang; first: boolean; selected: boolean; onSelect: () => void; onNamed: (n: string) => void }) {
+function MatchCard({ m, lang, first, only, selected, onSelect, onNamed }: { m: Match; lang: Lang; first: boolean; only: boolean; selected: boolean; onSelect: () => void; onNamed: (n: string) => void }) {
   const [naming, setNaming] = useState(false), [value, setValue] = useState(m.itemName ?? ""), { busy, error, run } = useAction(), d = m.detection;
   return <article className={`card rise grid gap-3 ${selected ? "border-cyan" : ""}`} data-testid="match">
     <button type="button" onClick={onSelect} aria-pressed={selected} aria-label={`Select ${m.itemName ?? d.label} in ${m.space}`} className="block w-full cursor-pointer text-left"><BoxedPhoto url={m.photo.url} width={m.photo.width} height={m.photo.height} box={d} alt={`${d.label} in ${m.space}`} zoom={first || selected} /></button>
-    <div><h2 className="capitalize">{m.itemName ?? d.label}</h2><p className="text-soft">{m.answer}</p>{d.confidence < 0.6 && <p className="text-[15px] text-violet">The AI is not very sure about this one.</p>}</div>
+    <div><h2 className="capitalize">{m.itemName ?? d.label}</h2>{!only && <p className="text-soft">{m.answer}</p>}{d.confidence < 0.6 && <p className="text-[15px] text-violet">The AI is not very sure about this one.</p>}</div>
     <div className="flex flex-wrap gap-2"><Link className="btn btn-main flex-1 whitespace-nowrap" href={`/guide/${d.id}?lang=${lang}`}>Take me there</Link><Link className="btn" href={`/live/${d.id}?lang=${lang}`}>Live look</Link><button className="btn" onClick={() => { onSelect(); setNaming(!naming); }} aria-expanded={naming}>{m.itemName ? "Rename" : "Name it"}</button></div>
     {naming && <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); run(() => setItemName(d.id, value), () => { onNamed(value.trim()); setNaming(false); }); }}><input className="field" autoFocus value={value} onChange={(e) => setValue(e.target.value)} maxLength={60} required aria-label="Name for this item" placeholder="My car key" /><button className="btn" disabled={busy}>Save</button></form>}
     {error && <p role="alert" className="text-bad">{error}</p>}

@@ -32,12 +32,12 @@ h1 { font-size: 28px; font-weight: 700; } h2 { font-size: 20px; font-weight: 700
 @keyframes breathe { 50% { transform: scale(1.035); } }
 @keyframes spin { to { transform: rotate(1turn); } }
 /* Found box: four corners snap in, then a ring leaves once. */
-.lock { position: absolute; pointer-events: none; animation: lock .5s cubic-bezier(.2, 1.35, .4, 1) both; filter: drop-shadow(0 0 6px #25d8ff); }
-.lock i { position: absolute; width: min(26px, 38%); height: min(26px, 38%); border: 0 solid #25d8ff; }
-.lock i:nth-child(1) { left: 0; top: 0; border-width: 4px 0 0 4px; border-top-left-radius: 10px; }
-.lock i:nth-child(2) { right: 0; top: 0; border-width: 4px 4px 0 0; border-top-right-radius: 10px; border-color: #8f8bff; }
-.lock i:nth-child(3) { right: 0; bottom: 0; border-width: 0 4px 4px 0; border-bottom-right-radius: 10px; border-color: #e07bff; }
-.lock i:nth-child(4) { left: 0; bottom: 0; border-width: 0 0 4px 4px; border-bottom-left-radius: 10px; }
+.lock { position: absolute; pointer-events: none; animation: lock .5s cubic-bezier(.2, 1.35, .4, 1) both; }
+.lock i { position: absolute; width: min(22px, 34%); height: min(22px, 34%); border: 0 solid #25d8ff; }
+.lock i:nth-child(1) { left: -6px; top: -6px; border-width: 3px 0 0 3px; border-top-left-radius: 10px; }
+.lock i:nth-child(2) { right: -6px; top: -6px; border-width: 3px 3px 0 0; border-top-right-radius: 10px; border-color: #8f8bff; }
+.lock i:nth-child(3) { right: -6px; bottom: -6px; border-width: 0 3px 3px 0; border-bottom-right-radius: 10px; border-color: #e07bff; }
+.lock i:nth-child(4) { left: -6px; bottom: -6px; border-width: 0 0 3px 3px; border-bottom-left-radius: 10px; }
 .lock::after { content: ""; position: absolute; inset: 0; border: 2px solid #fff; border-radius: 12px; animation: ring .8s .4s ease-out both; }
 @keyframes lock { from { opacity: 0; transform: scale(1.9); } }
 @keyframes ring { from { opacity: .9; } to { opacity: 0; transform: scale(1.7); } }
