@@ -1,0 +1,26 @@
+"use client";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { createInvite, leaveSpace, removeMember, removeSpace, renameSpace } from "@/app/(app)/actions";
+import { analyze } from "./uploader";
+import { useAction } from "./use-action";
+
+export function Retry({ id, label }: { id: string; label: string }) {
+  const router = useRouter(), [note, setNote] = useState(""), [busy, setBusy] = useState(false);
+  return <button className="btn w-full" disabled={busy} onClick={async () => { setBusy(true); setNote("Checking…"); try { setNote(await analyze(id)); } catch (e) { setNote((e as Error).message); } setBusy(false); router.refresh(); }}>{note || label}</button>;
+}
+/** A delete button that asks once more in place. */
+export function Confirm({ label, sure, onYes, busy }: { label: string; sure: string; onYes: () => void; busy?: boolean }) {
+  const [ask, setAsk] = useState(false);
+  return ask ? <div role="group" className="grid gap-2"><p>{sure}</p><div className="flex gap-2"><button className="btn border-bad text-bad" disabled={busy} onClick={onYes}>Yes, {label.toLowerCase()}</button><button className="btn" autoFocus onClick={() => setAsk(false)}>Keep</button></div></div> : <button className="btn text-bad" onClick={() => setAsk(true)}>{label}</button>;
+}
+export function SpaceTools({ id, name, owner, members }: { id: string; name: string; owner: boolean; members: { id: string; name: string }[] }) {
+  const [value, setValue] = useState(name), [link, setLink] = useState(""), [copied, setCopied] = useState(false), { busy, error, run } = useAction();
+  if (!owner) return <section className="card grid gap-3"><h2>Shared with you</h2><p className="text-soft">You can see this space and add photos to it.</p><Confirm label="Leave space" sure="You will no longer see its photos." busy={busy} onYes={() => run(() => leaveSpace(id))} />{error && <p role="alert" className="text-bad">{error}</p>}</section>;
+  return <section className="card grid gap-4"><h2>Family and settings</h2>
+    {members.length > 0 && <ul className="grid gap-2">{members.map((m) => <li key={m.id} className="flex items-center justify-between gap-3"><span>{m.name || "Family member"}</span><button className="chip text-bad" disabled={busy} onClick={() => run(() => removeMember(id, m.id))}>Remove</button></li>)}</ul>}
+    {link ? <div className="grid gap-2"><p className="text-soft">Send this link to one person. It works once and expires in 3 days.</p><div className="flex gap-2"><input className="field" readOnly value={link} aria-label="Invite link" onFocus={(e) => e.target.select()} /><button className="btn" onClick={() => navigator.clipboard.writeText(link).then(() => setCopied(true), () => {})}>{copied ? "Copied" : "Copy"}</button></div></div>
+      : <button className="btn" disabled={busy} onClick={() => run(() => createInvite(id), (r) => { setCopied(false); setLink(location.origin + r.value); })}>Invite family to this space</button>}
+    <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); run(() => renameSpace(id, value)); }}><input className="field" value={value} onChange={(e) => setValue(e.target.value)} maxLength={40} required aria-label="Space name" /><button className="btn" disabled={busy || value.trim() === name}>Rename</button></form>
+    <Confirm label="Delete space" sure={`This deletes ${name} and all its photos for good.`} busy={busy} onYes={() => run(() => removeSpace(id))} />{error && <p role="alert" className="text-bad">{error}</p>}</section>;
+}

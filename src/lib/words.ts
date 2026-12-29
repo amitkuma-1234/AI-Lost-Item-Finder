@@ -1,0 +1,109 @@
+import type { Lang, LangSetting } from "./types";
+
+/** Folds common Hinglish spellings together: chaabi, chabhi and chabi all become "chabi". */
+export function fold(word: string): string {
+  const w = word.normalize("NFC").toLowerCase().replace(/़/g, "").replace(/ँ/g, "ं");
+  if (/[ऀ-ॿ]/.test(w)) return w;
+  return w.replace(/ee/g, "i").replace(/oo/g, "u").replace(/([kgcjtdpb])h/g, (m, c: string) => (c === "c" ? m : c)).replace(/(.)\1+/g, "$1");
+}
+
+// Each row is one kind of thing. Words saved with a detection extend this list at search time.
+const ROWS = `
+key|keys|chabi|chaabi|chabhi|chavi|chaavi|chabiyan|चाबी|चाभी|चाबियां|कुंजी|की-key
+wallet|purse|batua|batwa|बटुआ|पर्स|वॉलेट
+glasses|eyeglasses|spectacles|specs|chashma|chasma|sunglasses|चश्मा|ऐनक
+phone|mobile|smartphone|cellphone|fon|फोन|फ़ोन|मोबाइल
+charger|adapter|adaptor|चार्जर
+cable|wire|taar|cord|केबल|तार
+remote|rimot|रिमोट
+book|books|kitab|kitaab|pustak|novel|किताब|पुस्तक|बुक
+notebook|copy|kopi|diary|कॉपी|डायरी|नोटबुक
+laptop|computer|लैपटॉप
+watch|ghadi|gadi-watch|wristwatch|घड़ी
+bag|backpack|basta|jhola|thaila|handbag|बैग|थैला|बस्ता
+bottle|botal|flask|बोतल
+umbrella|chata|chhata|chhatri|छाता|छतरी
+shoe|shoes|juta|joota|jute|joote|sneakers|जूता|जूते
+slippers|slipper|chappal|sandals|sandal|चप्पल
+card|cards|id|aadhaar|aadhar|adhar|license|licence|passport|कार्ड|आधार|पासपोर्ट
+paper|papers|document|documents|kagaz|kaagaz|file|कागज|दस्तावेज|फाइल
+pen|kalam|pencil|पेन|कलम
+scissors|scissor|kainchi|kenchi|कैंची
+medicine|medicines|dawai|dawa|tablet|tablets|pills|दवाई|दवा
+cup|mug|pyala|कप|मग|प्याला
+glass|tumbler|गिलास
+spoon|chamach|chammach|चम्मच
+knife|chaku|chaaku|chhuri|चाकू|छुरी
+plate|thali|थाली|प्लेट
+earphones|earphone|earbuds|headphones|headphone|airpods|ईयरफोन|हेडफोन
+comb|kangha|kanghi|hairbrush|कंघा|कंघी
+towel|tauliya|तौलिया
+clothes|kapde|kapda|shirt|कपड़े|शर्ट
+ring|anguthi|अंगूठी
+helmet|हेलमेट
+toy|toys|khilona|khilauna|खिलौना
+torch|flashlight|टॉर्च
+lock|tala|taala|ताला
+money|cash|paisa|paise|पैसे
+car|gadi|gaadi|गाड़ी|कार
+bike|motorcycle|scooter|scooty|बाइक|स्कूटर
+house|home|ghar|घर
+office|daftar|ऑफिस|दफ्तर
+door|darwaza|दरवाजा|दरवाज़ा
+black|kala|kali|काला|काली
+red|lal|laal|लाल
+blue|nila|nili|नीला|नीली
+white|safed|सफेद
+green|hara|hari|हरा|हरी`.trim().split("\n");
+const CONCEPT = new Map<string, string>();
+for (const row of ROWS) { const w = row.split("|"); for (const x of w) if (!x.includes("-")) CONCEPT.set(fold(x), w[0]); }
+
+export function concept(word: string): string {
+  const f = fold(word);
+  return CONCEPT.get(f) ?? (f.length > 3 && f.endsWith("s") ? CONCEPT.get(f.slice(0, -1)) ?? f.slice(0, -1) : f);
+}
+
+const STOP = new Set(`aur or and और not the a an my mine our your of in on at is are was where what which find search look looking show tell me please can you i for to did see seen last put kept keep have has it its this that and do does any lost
+mera meri mere hamara hamari apna apni apne ka ki ke ko se mein me main par pe hai he hain ho tha ti thi the kahan kaha kahaan kidar kidhar kis kon kaun konsi kaunsi kya dhundo dhoondo dhundho dhundna dhoondh dhund raka rakha raki rakhi rakhe rake diya di gaya gayi gai batao bata btao dikhao dika dikha do de mil nahi nahin rahi raha rahe rha rhi wala wali wale yeh ye woh vo wo yahan wahan hey hello blifark ai zara jara kho koi
+मेरा मेरी मेरे मेरें हमारा हमारी अपना अपनी का के को से में मे पर है हैं हो था थी थे कहां कहा किधर किस कौन कौनसी क्या ढूंढो ढूंढना ढूंढ रखा रखी रखे दिया दी गया गई गयी बताओ बता दिखाओ दिखा दो मिल नहीं रही रहा रहे वाला वाली वाले यह ये वह वो यहां वहां जरा खो कोई की`.split(/\s+/).map(fold));
+
+export const words = (text: string) => text.normalize("NFC").match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+
+/** The meaningful words of a request, as concepts. The last one is usually the thing itself. */
+export function contentWords(text: string): string[] {
+  // Speech recognition writes "key" as "की", so "कार की की" means "car's key".
+  const t = text.replace(/(^|\s)की\s+की(?=\s|$)/g, "$1key").replace(/(^|\s)कार\s+key/g, "$1कार key");
+  return words(t).filter((w) => !STOP.has(fold(w))).map(concept);
+}
+
+const HINGLISH = /\b(hai|hain|kahan|kaha|kidhar|mera|meri|mere|mein|nahi|dikhao|batao|dhoondo|dhundo|yeh|woh|aage|phir|gaya|gayi|karo|chalo|rakha|rakhi|thi|wala|wali)\b/i;
+export function detectLang(text: string, setting: LangSetting = "auto", previous: Lang = "hinglish"): Lang {
+  if (setting !== "auto") return setting;
+  if (/[ऀ-ॿ]/.test(text)) return "hi";
+  if (HINGLISH.test(text)) return "hinglish";
+  return words(text).length >= 3 ? "en" : previous;
+}
+
+export type Intent =
+  | { type: "find"; words: string[] } | { type: "name"; name: string }
+  | { type: "next" | "repeat" | "found" | "not_there" | "guide" | "more" | "leaving" | "empty" };
+
+const has = (t: string, re: RegExp) => re.test(t);
+export function parseIntent(raw: string): Intent {
+  const t = raw.normalize("NFC").trim().toLowerCase().replace(/[?!.,।]+/g, " ").replace(/\s+/g, " ").trim();
+  if (!t) return { type: "empty" };
+  const naming = t.match(/^(?:yeh|ye|this is|that is|it is|it's|यह|ये)\s+(.+?)(?:\s+(?:hai|he|है))?$/u);
+  if (naming && !has(t, /\b(kya|kahan|kaha|kidhar|where|what)\b|\b(not|nahi)\b|नहीं|क्या|कहां|कहाँ/)) {
+    const name = naming[1].replace(/^(?:my|mine|mera|meri|mere|मेरा|मेरी|मेरे)\s+/u, "").trim();
+    if (contentWords(name).length) return { type: "name", name };
+  }
+  if (has(t, /(ghar se|bahar) (nikal|ja)|before i leave|(going|heading) out|leaving (home|now)|घर से निकल|बाहर जा/)) return { type: "leaving" };
+  const w = contentWords(t);
+  if (has(t, /(wahan|yahan|udhar|idhar) nahi|not (there|here)|nahi mil[ai]$|^nahi$|(वहां|वहाँ|यहां|यहाँ) नहीं|नहीं मिल[ाी]$/) && !has(t, /kahan|where|कहां|कहाँ/)) return { type: "not_there" };
+  if (has(t, /^(haan |ok |yes )?(mil (gaya|gayi|gai|gyi|gya)|found it|got it|i found it|मिल (गया|गई|गयी))/)) return { type: "found" };
+  if (has(t, /^(phir se|fir se|dobara|repeat|again|say again|say that again|फिर से|दोबारा)/)) return { type: "repeat" };
+  if (has(t, /^(aage|agla|agli|next|continue|ok next|आगे|अगला)/)) return { type: "next" };
+  if (has(t, /take me|guide me|le chalo|le jao|rasta (batao|dikhao)|kaise jau|ले चलो|रास्ता/)) return { type: "guide" };
+  if (has(t, /^(aur|or) (kahan|kaha|koi|dikhao)|another one|any other|^more$|show more|doosr[ai]|dusr[ai]|और (कहां|कहाँ|कोई|दिखाओ)|दूसर[ाी]/) && !w.length) return { type: "more" };
+  return { type: "find", words: w };
+}

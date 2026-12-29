@@ -1,0 +1,64 @@
+"use client";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import type { Lang, LangSetting } from "@/lib/types";
+
+type Result = { isFinal: boolean; 0: { transcript: string } };
+type Recognition = EventTarget & { lang: string; interimResults: boolean; continuous: boolean; start(): void; stop(): void; abort(): void;
+  onresult: ((e: { results: ArrayLike<Result> }) => void) | null; onerror: ((e: { error: string }) => void) | null; onend: (() => void) | null };
+const engine = () => {
+  const w = window as unknown as { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition };
+  return w.SpeechRecognition ?? w.webkitSpeechRecognition;
+};
+const never = () => () => {};
+const ERRORS: Record<string, string> = {
+  "not-allowed": "The microphone is blocked. Allow it in your browser settings, or type instead.", "service-not-allowed": "Voice is not available in this browser. Please type instead.",
+  "no-speech": "I did not hear anything. Tap and try again.", "audio-capture": "No microphone was found. Please type instead.", network: "Voice needs an internet connection. Please type instead.",
+};
+
+/** Speech to text, with a sound level for the orb. Falls back to typing where the browser has no support. */
+export function useVoice(setting: LangSetting, onText: (text: string) => void) {
+  const supported = useSyncExternalStore(never, () => !!engine(), () => false);
+  const [listening, setListening] = useState(false), [interim, setInterim] = useState(""), [error, setError] = useState("");
+  const orb = useRef<HTMLButtonElement>(null), rec = useRef<Recognition | null>(null), cleanup = useRef<() => void>(() => {}), latest = useRef(onText);
+  useEffect(() => { latest.current = onText; });
+  const level = (v: number) => orb.current?.style.setProperty("--level", v.toFixed(2));
+
+  const meter = useCallback(async () => {
+    // Android lets only one user have the microphone, so there the orb follows recognised words instead.
+    if (/android/i.test(navigator.userAgent) || !navigator.mediaDevices) return;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!rec.current) { stream.getTracks().forEach((t) => t.stop()); return; }
+      const ctx = new AudioContext(), an = ctx.createAnalyser(), data = new Uint8Array(128); an.fftSize = 256;
+      ctx.createMediaStreamSource(stream).connect(an);
+      let frame = 0;
+      const tick = () => { an.getByteTimeDomainData(data); level(Math.min(1, Math.max(...data.map((v) => Math.abs(v - 128))) / 50)); frame = requestAnimationFrame(tick); };
+      tick();
+      cleanup.current = () => { cancelAnimationFrame(frame); stream.getTracks().forEach((t) => t.stop()); void ctx.close(); };
+    } catch { /* The orb simply stays calm. */ }
+  }, []);
+  const stop = useCallback(() => rec.current?.stop(), []);
+  const start = useCallback(() => {
+    const Engine = engine();
+    if (!Engine || rec.current) return;
+    speechSynthesis?.cancel(); setError(""); setInterim("");
+    const r = new Engine(); rec.current = r;
+    r.lang = setting === "en" ? "en-IN" : "hi-IN"; r.interimResults = true; r.continuous = false;
+    let final = "";
+    r.onresult = (e) => { const list = Array.from(e.results); const text = list.map((x) => x[0].transcript).join(""); setInterim(text); if (list.every((x) => x.isFinal)) final = text; level(0.4 + Math.random() * 0.6); };
+    r.onerror = (e) => { if (e.error !== "aborted") setError(ERRORS[e.error] ?? "Voice did not work. Please type instead."); };
+    r.onend = () => { rec.current = null; cleanup.current(); cleanup.current = () => {}; level(0); setListening(false); setInterim(""); if (final.trim()) latest.current(final.trim()); };
+    try { r.start(); setListening(true); void meter(); } catch { rec.current = null; setError("Voice did not start. Please try again."); }
+  }, [setting, meter]);
+  useEffect(() => () => { rec.current?.abort(); cleanup.current(); if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel(); }, []);
+  return { supported, listening, interim, error, orb, start, stop };
+}
+
+/** Reads text aloud. Hinglish arrives as Devanagari because Hindi voices need it. */
+export function speak(text: string, lang: Lang) {
+  if (!text || typeof speechSynthesis === "undefined") return;
+  speechSynthesis.cancel();
+  const code = lang === "en" ? "en-IN" : "hi-IN", u = new SpeechSynthesisUtterance(text), voices = speechSynthesis.getVoices();
+  u.lang = code; u.voice = voices.find((v) => v.lang.replace("_", "-") === code) ?? voices.find((v) => v.lang.startsWith(code.slice(0, 2))) ?? null; u.rate = 0.96;
+  speechSynthesis.speak(u);
+}

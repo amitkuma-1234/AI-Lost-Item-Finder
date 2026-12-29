@@ -1,0 +1,23 @@
+import { expect, type Page } from "@playwright/test";
+import sharp from "sharp";
+export const PASSWORD = "correct-horse-9";
+export async function signup(page: Page, name: string) {
+  const email = `${name.toLowerCase()}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}@example.com`;
+  await page.goto("/signup"); await page.getByLabel("Your name").fill(name); await page.getByLabel("Email").fill(email); await page.getByLabel(/password/i).fill(PASSWORD);
+  await page.getByRole("button", { name: "Create account" }).click(); await page.waitForURL("**/home");
+  return email;
+}
+/** A drawn desk photo carrying GPS data, so the test can prove that it is removed. */
+export async function photo(w: number, h: number, key: [number, number], taken: string) {
+  const [x, y] = key;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="100%" height="100%" fill="#cfc4b4"/><rect x="40" y="${h * 0.5}" width="${w - 80}" height="${h * 0.46}" rx="14" fill="#8a5a33"/><path d="M400 540 430 320h270l25 220z" fill="#23262e"/><path d="M425 520 447 338h238l18 182z" fill="#5d86b8"/><rect x="${x}" y="${y}" width="46" height="40" rx="14" fill="#17181c"/><path d="M${x + 44} ${y + 20}h76m-22 0v16m14-16v20" stroke="#c9ccd2" stroke-width="9" fill="none"/><circle cx="${x - 12}" cy="${y + 40}" r="13" fill="#d22f3d"/></svg>`;
+  return sharp(Buffer.from(svg)).jpeg({ quality: 90 }).withExif({ IFD0: { Copyright: "GPS-MARKER" }, IFD2: { DateTimeOriginal: taken }, IFD3: { GPSLatitudeRef: "N", GPSLatitude: "28/1 36/1 0/1", GPSLongitudeRef: "E", GPSLongitude: "77/1 12/1 0/1" } }).toBuffer();
+}
+export const KEY: Record<string, [number, number]> = { "1000x750": [135, 495], "900x700": [610, 432], "800x700": [112, 432] };
+export async function upload(page: Page, size: keyof typeof KEY | string, taken: string, done: RegExp) {
+  const [w, h] = size.split("x").map(Number);
+  await page.getByTestId("file").setInputFiles({ name: `${size}.jpg`, mimeType: "image/jpeg", buffer: await photo(w, h, KEY[size] ?? [100, 100], taken) });
+  await expect(page.getByText(done).first()).toBeVisible({ timeout: 30_000 });
+}
+export async function addSpace(page: Page, name: string) { await page.goto("/spaces"); await page.getByRole("button", { name, exact: true }).click(); await page.getByRole("link", { name: new RegExp(name) }).click(); await page.waitForURL(/spaces\/[0-9a-f-]{36}/); return page.url().split("/").pop()!; }
+export async function ask(page: Page, text: string) { await page.getByLabel("Your question").fill(text); await page.getByRole("button", { name: "Ask", exact: true }).click(); }

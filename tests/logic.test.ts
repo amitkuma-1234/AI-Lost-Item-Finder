@@ -1,0 +1,92 @@
+import { describe, expect, it } from "vitest";
+import { claudeSize, iou, toBox } from "@/lib/boxes";
+import { describe as tell, missing, when } from "@/lib/answers";
+import { candidates, decide } from "@/lib/matching";
+import { buildSteps, route } from "@/lib/navigation";
+import { itemHistory, search } from "@/lib/search";
+import type { Detection, Item, Sighting } from "@/lib/types";
+import { contentWords, detectLang, parseIntent } from "@/lib/words";
+
+const det = (id: string, label: string, o: Partial<Detection> = {}): Detection => ({
+  id, photo_id: `p-${id}`, space_id: "bed", label, label_hi: "", synonyms: [], appearance: "", x: 0.4, y: 0.4, w: 0.1, h: 0.1,
+  area: { en: "on the table", hi: "मेज़ पर", hinglish: "table par" }, area_box: { x: 0.1, y: 0.3, w: 0.8, h: 0.5 },
+  spot: { en: "left of the laptop", hi: "लैपटॉप के बाईं तरफ़", hinglish: "laptop ke left mein" },
+  confidence: 0.9, source: "ai", seen_at: "2026-12-20T10:00:00Z", ...o });
+const ids = (r: { hits: { detection: Detection }[] }) => r.hits.map((h) => h.detection.id);
+const find = (q: string, d: Detection[], i: Item[] = [], s: Sighting[] = []) => search(contentWords(q), d, i, s);
+
+describe("search in Hindi, English and Hinglish", () => {
+  const all = [det("k", "car key"), det("w", "wallet"), det("b", "book"), det("g", "eyeglasses"), det("t", "drinking glass"), det("c", "laptop charger"), det("l", "laptop")];
+  it.each([
+    ["Meri car ki key kahan hai?", "k"], ["where is my car key", "k"], ["मेरी कार की चाबी कहाँ है", "k"], ["मेरी कार की की कहां है", "k"], ["gaadi ki chaabi kidhar hai", "k"], ["meri chabhi nahi mil rahi", "k"],
+    ["mera batua kahan rakha hai", "w"], ["मेरा पर्स कहां है", "w"], ["kitaab dhoondo", "b"], ["mera chashma", "g"], ["where are my glasses", "g"], ["gilas glass kahan hai", "t"], ["laptop ka charger", "c"], ["where is my laptop?", "l"],
+  ])("%s", (q, id) => expect(ids(find(q, all))).toEqual([id]));
+  it("finds nothing rather than guessing", () => expect(find("mera passport kahan hai", all).hits).toEqual([]));
+  it("a key holder is not a key", () => expect(find("key", [det("h", "key holder")]).hits).toEqual([]));
+  it("uses synonyms saved by the AI", () => expect(ids(find("dibbi kahan hai", [det("x", "small box", { synonyms: ["dibbi"] })]))).toEqual(["x"]));
+  it("several keys: newest first", () => {
+    const d = [det("old", "key", { space_id: "kit", seen_at: "2026-12-01T00:00:00Z" }), det("new", "key", { seen_at: "2026-12-25T00:00:00Z" })];
+    expect(ids(find("key", d))).toEqual(["new", "old"]);
+  });
+  it("two keys in one photo are both shown", () => expect(ids(find("key", [det("1", "key", { photo_id: "p" }), det("2", "key", { photo_id: "p" })]))).toHaveLength(2));
+  it("an older photo of the same room becomes history", () => {
+    const r = find("key", [det("old", "key", { seen_at: "2026-12-01T00:00:00Z" }), det("new", "key", { seen_at: "2026-12-25T00:00:00Z" })]);
+    expect(ids(r)).toEqual(["new"]); expect(r.older.map((h) => h.detection.id)).toEqual(["old"]);
+  });
+  it("colour narrows the result", () => expect(ids(find("lal bag", [det("r", "backpack", { appearance: "red bag" }), det("b", "backpack", { space_id: "x", appearance: "black bag" })]))).toEqual(["r"]));
+});
+
+describe("moved items", () => {
+  const items = [{ id: "i", name: "car key", carry: true }], link = (d: string): Sighting => ({ item_id: "i", detection_id: d, status: "confirmed", score: 1 });
+  const d = [det("a", "key", { seen_at: "2026-12-01T00:00:00Z" }), det("b", "key", { space_id: "kit", seen_at: "2026-12-10T00:00:00Z" }), det("other", "car key", { space_id: "car", seen_at: "2026-12-20T00:00:00Z" })];
+  it("a named item answers with its newest place and keeps history", () => {
+    const r = find("meri car key kahan hai", d, items, [link("a"), link("b")]);
+    expect(ids(r)).toEqual(["b"]); expect(r.older.map((h) => h.detection.id)).toEqual(["a"]);
+  });
+  it("an old photo uploaded late does not become the current place", () => expect(itemHistory("i", [...d].reverse(), [link("b"), link("a")])[0].id).toBe("b"));
+  it("unconfirmed sightings are ignored", () => expect(ids(find("car key", d, items, [link("a"), { ...link("b"), status: "pending" }]))).toEqual(["a"]));
+  it("only the same kind is compared", () => expect(candidates(d[0], [det("x", "house keys"), det("y", "wallet"), det("z", "key")], new Set(["z"])).map((c) => c.id)).toEqual(["x"]));
+  const v = (id: string, same: "yes" | "no" | "unsure", confidence: number) => ({ id, verdict: { same, confidence } });
+  it("one confident match moves it", () => expect(decide([v("x", "yes", 0.95), v("y", "no", 0.9)])).toEqual({ link: "x", ask: [] }));
+  it.each([[[v("x", "yes", 0.6)]], [[v("x", "unsure", 0.99)]], [[v("x", "yes", 0.95), v("y", "yes", 0.95)]], [[v("x", "yes", 0.95), v("y", "unsure", 0.5)]]])("asks when unsure %#", (r) => {
+    const out = decide(r); expect(out.link).toBeNull(); expect(out.ask).toHaveLength(r.length);
+  });
+  it("no match changes nothing", () => expect(decide([v("x", "no", 0.9)])).toEqual({ link: null, ask: [] }));
+});
+
+describe("guided navigation", () => {
+  const links = [{ from_space: "hall", to_space: "kit", hint: "Hall se left wala darwaza" }, { from_space: "kit", to_space: "bed", hint: "Kitchen ke saamne" }];
+  const go = (o = {}) => buildSteps({ detection: det("k", "key"), name: "Car key", room: "Bedroom", lang: "hinglish", ...o });
+  it("room, area, spot", () => {
+    const s = go(); expect(s.map((x) => x.kind)).toEqual(["room", "area", "spot"]);
+    expect(s[2].text).toContain("laptop ke left mein"); expect(s[2].speech).toContain("लैपटॉप के बाईं तरफ़"); expect(s[2].box).toMatchObject({ x: 0.4 });
+  });
+  it("uses only the user's own directions", () => expect(go({ links, from: "hall" }).slice(0, 2).map((x) => x.text)).toEqual(links.map((l) => l.hint)));
+  it("no map, no directions", () => { expect(go({ from: "hall" })).toHaveLength(3); expect(go({ links, from: "elsewhere" })).toHaveLength(3); });
+  it("always 2 to 5 steps", () => {
+    const long = ["a", "b", "c", "d"].map((x, i, l) => ({ from_space: x, to_space: l[i + 1] ?? "bed", hint: `via ${x}` }));
+    expect(go({ links: long, from: "a" })).toHaveLength(5);
+    expect(go({ detection: det("k", "key", { area: null, spot: null }) })).toHaveLength(2);
+  });
+  it("route handles loops", () => expect(route([...links, { from_space: "kit", to_space: "hall", hint: "back" }], "hall", "bed")).toHaveLength(2));
+});
+
+describe("conversation", () => {
+  it.each([["aage", "next"], ["next", "next"], ["आगे", "next"], ["phir se", "repeat"], ["mil gaya", "found"], ["Mil gayi!", "found"], ["मिल गई", "found"], ["wahan nahi hai", "not_there"], ["it's not there", "not_there"], ["take me there", "guide"], ["le chalo", "guide"], ["aur kahan", "more"], ["ghar se nikal raha hoon", "leaving"], ["", "empty"], ["meri key kahan hai", "find"], ["yeh kahan hai", "find"]])("%s -> %s", (t, type) => expect(parseIntent(t).type).toBe(type));
+  it.each([["yeh meri car key hai", "car key"], ["this is my office key", "office key"], ["ये मेरी चाबी है", "चाबी"]])("naming: %s", (t, name) => expect(parseIntent(t)).toEqual({ type: "name", name }));
+  it("answers in the language used", () => {
+    expect(detectLang("where is my key")).toBe("en"); expect(detectLang("meri key kahan hai")).toBe("hinglish"); expect(detectLang("मेरी चाबी")).toBe("hi"); expect(detectLang("मेरी चाबी", "hinglish")).toBe("hinglish");
+  });
+  it("says last seen with a date", () => {
+    const now = new Date("2026-12-29T10:00:00Z");
+    expect(tell(det("k", "key"), "Car key", "Bedroom", "en", now).answer).toMatch(/last seen in Bedroom.*20 December/);
+    expect(when("2026-12-28T20:00:00Z", "en", now)).toMatch(/^today/); // already the 29th in India
+  });
+  it("a missing item suggests where to photograph", () => expect(missing("Passport", "Kitchen", "en").answer).toMatch(/can't see Passport.*new photo of Kitchen/));
+});
+
+describe("boxes", () => {
+  it("matches the sizes in Anthropic's docs", () => { expect(claudeSize(1920, 1080, 1568, 1568)).toEqual([1456, 819]); expect(claudeSize(1075, 1520, 1568, 1568)).toEqual([924, 1307]); });
+  it("clamps, orders and rejects empty boxes", () => { expect(toBox(120, 50, -10, 0, 100, 100)).toEqual({ x: 0, y: 0, w: 1, h: 0.5 }); expect(toBox(5, 5, 5, 5, 100, 100)).toBeNull(); expect(toBox(NaN, 0, 1, 1, 1, 1)).toBeNull(); });
+  it("iou", () => { const b = { x: 0, y: 0, w: 1, h: 1 }; expect(iou(b, b)).toBe(1); expect(iou(b, { x: 0, y: 0, w: 0.5, h: 1 })).toBe(0.5); });
+});
