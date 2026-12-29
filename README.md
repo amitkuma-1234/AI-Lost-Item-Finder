@@ -6,6 +6,8 @@
 
 Built with Next.js 16, TypeScript, Tailwind 4, Supabase, and a swappable vision AI (Claude or Gemini). See [docs/PLAN.md](docs/PLAN.md) for phases and decisions.
 
+<p align="center"><img src="docs/screenshots/desktop.png" width="98%" alt="Landing page"></p>
+
 <p align="center"><img src="docs/screenshots/home.png" width="24%" alt="Ask by voice"> <img src="docs/screenshots/found.png" width="24%" alt="Boxed result"> <img src="docs/screenshots/guide.png" width="24%" alt="Guided step"> <img src="docs/screenshots/moved.png" width="24%" alt="Confirming a moved item"> </p>
 
 Screenshots use a drawn test photo and the test AI server.
@@ -60,5 +62,6 @@ GitHub runs the first two, plus lint and type checks, on every push.
 - "Left" and "right" are as seen in the photo, not from where you stand.
 - Many keys look alike. When nothing sets two apart, Blifark asks instead of guessing.
 - Live look checks a frame about every 4 seconds, so its box can lag behind a moving camera.
+- Dates and times are always shown in India time.
 - Search covers the newest 8,000 detected things per person.
 - The wordmark letters are outlined from Exo 2 (SIL Open Font License).

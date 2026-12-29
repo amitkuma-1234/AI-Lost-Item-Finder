@@ -52,7 +52,7 @@ h1 { font-size: 28px; font-weight: 700; } h2 { font-size: 20px; font-weight: 700
 }
 /* Landing example. It stays dark in both themes, like a screen. Only transform and opacity animate. */
 .demo { overflow: hidden; border-radius: 32px; border: 1px solid #2c3677; background: radial-gradient(90% 70% at 30% 60%, #16206e, transparent) #05071a; color: #eef1ff; box-shadow: 0 30px 80px -40px #4a35ff; }
-.demo-room { position: relative; aspect-ratio: 480 / 400; overflow: hidden; }
+.demo-room { position: relative; aspect-ratio: 480 / 400; overflow: hidden; -webkit-mask: linear-gradient(#000 82%, transparent); mask: linear-gradient(#000 82%, transparent); }
 .demo-radar { position: absolute; left: 28%; top: 62%; width: 190%; aspect-ratio: 1; margin: -95% 0 0 -95%; border-radius: 50%; background: repeating-radial-gradient(circle, transparent 0 11.8%, #25d8ff26 12% 12.2%), conic-gradient(transparent 0 78%, #25d8ff40 99.6%, transparent); animation: spin 5s linear infinite; }
 .demo-lock { left: 19%; top: 57%; width: 18%; height: 10.5%; animation: demo-lock 5s cubic-bezier(.2, 1.2, .4, 1) infinite; }
 .demo-lock::after { display: none; }
