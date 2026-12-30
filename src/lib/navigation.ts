@@ -23,11 +23,11 @@ export function buildSteps(o: { detection: Detection; name: string; room: string
     const lines = hints.length <= 2 ? hints : [hints[0], hints.slice(1).join(". ")]; // stay within five steps
     for (const h of lines) add("path", () => h, null, null);
   }
-  add("room", (l) => ({ en: `${name} was last seen in ${room}. Go there.`, hi: `${name} आख़िरी बार ${room} में दिखी थी। वहां जाइए।`, hinglish: `${name} ${room} mein dikhi thi. Wahan jaiye.` })[l], null);
+  add("room", (l) => ({ en: `${name} was last seen in ${room}. Go there.`, hi: `${name} को आख़िरी बार ${room} में देखा गया था। वहां जाइए।`, hinglish: `${name} ko aakhri baar ${room} mein dekha gaya tha. Wahan jaiye.` })[l], null);
   if (d.area) add("area", (l) => ({ en: `Look here: ${phrase(d.area, l)}.`, hi: `यहां देखिए: ${phrase(d.area, l)}।`, hinglish: `Yahan dekhiye: ${phrase(d.area, l)}.` })[l], d.area_box);
   const spot: Phrase | null = d.spot;
   add("spot", (l) => spot
-    ? ({ en: `It is right here: ${phrase(spot, l)}.`, hi: `यह रही: ${phrase(spot, l)}।`, hinglish: `Yeh rahi: ${phrase(spot, l)}.` })[l]
+    ? ({ en: `It is right here: ${phrase(spot, l)}.`, hi: `यहां है: ${phrase(spot, l)}।`, hinglish: `Yahan hai: ${phrase(spot, l)}.` })[l]
     : ({ en: "It is inside the box in this photo.", hi: "फ़ोटो में बॉक्स के अंदर देखिए।", hinglish: "Photo mein box ke andar dekhiye." })[l], { x: d.x, y: d.y, w: d.w, h: d.h });
   return steps;
 }

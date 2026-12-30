@@ -22,23 +22,23 @@ export function describe(d: Detection, name: string, room: string, lang: Lang, n
   return both((l) => {
     const place = [phrase(d.area, l), phrase(d.spot, l)].filter(Boolean).join(", "), w = when(d.seen_at, l, now);
     if (l === "en") return `${name} was last seen in ${room}${place && `: ${place}`}. Photo from ${w}.`;
-    if (l === "hi") return `${name} आख़िरी बार ${room} में दिखी${place && `: ${place}`}। फ़ोटो: ${w}।`;
+    if (l === "hi") return `${name} को आख़िरी बार ${room} में देखा गया${place && `: ${place}`}। फ़ोटो: ${w}।`;
     return `${name} last seen: ${room} mein${place && `, ${place}`}. Photo: ${w}.`;
   }, lang);
 }
 export const many = (n: number, lang: Lang) => both((l) => ({ en: `I found ${n} matches. Newest first. Which one is yours?`, hi: `${n} चीज़ें मिलीं। सबसे नई पहले है। आपकी कौन सी है?`, hinglish: `${n} cheezein mili. Sabse nayi pehle hai. Aapki kaunsi hai?` })[l], lang);
 export const missing = (what: string, stale: string | null, lang: Lang) => both((l) => ({
   en: `I can't see ${what} in any photo yet.${stale ? ` Try a new photo of ${stale}.` : " Add photos of the places you usually keep it."}`,
-  hi: `${what} अभी किसी फ़ोटो में नहीं दिखी।${stale ? ` ${stale} की एक नई फ़ोटो लीजिए।` : " जहां आप इसे रखते हैं, वहां की फ़ोटो जोड़िए।"}`,
-  hinglish: `${what} abhi kisi photo mein nahi dikhi.${stale ? ` ${stale} ki ek nayi photo lijiye.` : " Jahan aap ise rakhte hain, wahan ki photo add kijiye."}`,
+  hi: `${what} को अभी किसी फ़ोटो में नहीं देखा गया।${stale ? ` ${stale} की एक नई फ़ोटो लीजिए।` : " जहां आप इसे रखते हैं, वहां की फ़ोटो जोड़िए।"}`,
+  hinglish: `${what} ko abhi kisi photo mein nahi dekha gaya.${stale ? ` ${stale} ki ek nayi photo lijiye.` : " Jahan aap ise rakhte hain, wahan ki photo add kijiye."}`,
 })[l], lang);
 export const say = (key: keyof typeof LINES, lang: Lang) => both((l) => LINES[key][l], lang);
 const LINES = {
   empty: { en: "Tell me what you are looking for.", hi: "बताइए, क्या ढूंढना है?", hinglish: "Bataiye, kya dhoondhna hai?" },
   noPhotos: { en: "There are no photos to search yet. Add one from Spaces.", hi: "अभी कोई फ़ोटो नहीं है। Spaces में जाकर एक फ़ोटो जोड़िए।", hinglish: "Abhi koi photo nahi hai. Spaces mein jaakar ek photo add kijiye." },
-  found: { en: "Great! Glad you found it.", hi: "बहुत बढ़िया! मिल गई।", hinglish: "Bahut badhiya! Mil gayi." },
+  found: { en: "Great! Glad you found it.", hi: "बहुत बढ़िया! आपकी चीज़ मिल गई।", hinglish: "Bahut badhiya! Aapki cheez mil gayi." },
   noOlder: { en: "I have no older place for it. Please take a new photo.", hi: "इसकी कोई पुरानी जगह नहीं है। एक नई फ़ोटो लीजिए।", hinglish: "Iski koi purani jagah nahi hai. Ek nayi photo lijiye." },
-  older: { en: "Here is where it was seen before that.", hi: "उससे पहले यह यहां दिखी थी।", hinglish: "Usse pehle yeh yahan dikhi thi." },
+  older: { en: "Here is where it was seen before that.", hi: "उससे पहले इसे यहां देखा गया था।", hinglish: "Usse pehle ise yahan dekha gaya tha." },
   first: { en: "Search for something first.", hi: "पहले कोई चीज़ ढूंढिए।", hinglish: "Pehle koi cheez dhoondhiye." },
   named: { en: "Saved. I will remember it.", hi: "सेव हो गया। याद रहेगा।", hinglish: "Save ho gaya. Yaad rahega." },
   pick: { en: "Tap the photo of the one you mean, then tell me its name.", hi: "जो आपकी है उस फ़ोटो को चुनिए, फिर नाम बताइए।", hinglish: "Jo aapki hai uski photo chuniye, phir naam bataiye." },

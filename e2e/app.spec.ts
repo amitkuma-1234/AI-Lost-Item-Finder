@@ -27,10 +27,10 @@ test("find, name, guide, move, confirm", async ({ page }) => {
   await page.waitForTimeout(2000); if (SHOTS) await page.screenshot(shot("found"));
 
   await ask(page, "yeh meri car key hai"); await expect(page.getByTestId("answer")).toContainText("Save ho gaya");
-  await ask(page, "mera passport kahan hai"); await expect(page.getByTestId("answer")).toContainText("nahi dikhi. Bedroom ki ek nayi photo");
+  await ask(page, "mera passport kahan hai"); await expect(page.getByTestId("answer")).toContainText("nahi dekha gaya. Bedroom ki ek nayi photo");
   await ask(page, "meri car key kahan hai"); await expect(page.getByTestId("match")).toHaveCount(1);
   await page.getByRole("link", { name: "Take me there" }).click();
-  await expect(page.getByTestId("step")).toContainText("Bedroom mein dikhi thi");
+  await expect(page.getByTestId("step")).toContainText("Bedroom mein dekha gaya tha");
   await page.getByRole("button", { name: "Aage" }).click(); await expect(page.getByTestId("step")).toContainText("lakdi ki table par");
   await page.getByRole("button", { name: "Aage" }).click(); await expect(page.getByTestId("step")).toContainText("laptop ke left mein");
   await page.waitForTimeout(2000); if (SHOTS) await page.screenshot(shot("guide"));

@@ -14,7 +14,7 @@ type Photo = { url: string | null; width: number; height: number };
 export function Guide({ id, title, seen, steps, photo, lang, setting, rooms, from, older }: { id: string; title: string; seen: string; steps: Step[]; photo: Photo; lang: Lang; setting: LangSetting; rooms: { id: string; name: string }[]; from: string | null; older: { id: string; text: string }[] }) {
   const router = useRouter(), [i, setI] = useState(0), [mode, setMode] = useState<"guide" | "found" | "missing">("guide"), step = steps[Math.min(i, steps.length - 1)], last = i >= steps.length - 1;
   useEffect(() => { if (mode === "guide") speak(step.speech, lang); }, [step, lang, mode]);
-  const found = useCallback(() => { setMode("found"); navigator.vibrate?.([40, 60, 90]); speak(lang === "en" ? "Great! Glad you found it." : "बहुत बढ़िया! मिल गई।", lang); }, [lang]);
+  const found = useCallback(() => { setMode("found"); navigator.vibrate?.([40, 60, 90]); speak(lang === "en" ? "Great! Glad you found it." : "बहुत बढ़िया! आपकी चीज़ मिल गई।", lang); }, [lang]);
   const [heard, setHeard] = useState("");
   const { orb, supported, listening, opening, interim, error: micError, start, stop } = useVoice(setting, (t) => {
     const x = parseIntent(t).type; setHeard("");
