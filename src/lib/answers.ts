@@ -32,6 +32,12 @@ export const missing = (what: string, stale: string | null, lang: Lang) => both(
   hi: `${what} को अभी किसी फ़ोटो में नहीं देखा गया।${stale ? ` ${stale} की एक नई फ़ोटो लीजिए।` : " जहां आप इसे रखते हैं, वहां की फ़ोटो जोड़िए।"}`,
   hinglish: `${what} ko abhi kisi photo mein nahi dekha gaya.${stale ? ` ${stale} ki ek nayi photo lijiye.` : " Jahan aap ise rakhte hain, wahan ki photo add kijiye."}`,
 })[l], lang);
+/** Not seen so far, but some photos were never checked, so nothing is certain. */
+export const unchecked = (what: string, n: number, lang: Lang) => both((l) => ({
+  en: `I can't see ${what} in the photos I have checked, but ${n === 1 ? "1 photo is" : `${n} photos are`} not checked yet.`,
+  hi: `जांची हुई फ़ोटो में ${what} को नहीं देखा गया, लेकिन ${n} फ़ोटो की जांच अभी बाकी है।`,
+  hinglish: `Check ki hui photos mein ${what} ko nahi dekha gaya, lekin ${n} photo ki jaanch abhi baaki hai.`,
+})[l], lang);
 /** Not in the chosen place, but seen somewhere else. */
 export const elsewhere = (what: string, place: string, lang: Lang) => both((l) => ({
   en: `I can't see ${what} in ${place}, but I saw it somewhere else.`, hi: `${what} को ${place} में नहीं देखा गया, लेकिन दूसरी जगह देखा गया है।`, hinglish: `${what} ko ${place} mein nahi dekha gaya, lekin doosri jagah dekha gaya hai.`,

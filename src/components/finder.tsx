@@ -1,15 +1,16 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { setItemName } from "@/app/(app)/actions";
+import { analyze, said as why } from "@/lib/check";
 import type { Lang, LangSetting, Match } from "@/lib/types";
 import { BoxedPhoto } from "./boxed-photo";
 import { Icon } from "./icons";
 import { useAction } from "./use-action";
 import { speak, useVoice } from "./voice";
 
-type Reply = { intent: string; lang: Lang; answer: string; speech: string; matches: Match[]; query: string[]; rooms: string[] | null; older?: number; go?: string; repeat?: boolean; renamed?: { id: string; name: string }; error?: string };
+type Reply = { intent: string; lang: Lang; answer: string; speech: string; matches: Match[]; query: string[]; rooms: string[] | null; older?: number; unchecked?: string[]; go?: string; repeat?: boolean; renamed?: { id: string; name: string }; error?: string };
 type Turn = { me: string; reply: Reply | null };
 
 /** `inside` fixes the search to one place. Otherwise the user picks one of `places`, or all of them. */
@@ -17,23 +18,49 @@ export function Finder({ name, setting, examples, places, inside }: { name?: str
   const router = useRouter(), [turn, setTurn] = useState<Turn | null>(null), [matches, setMatches] = useState<Match[]>([]), [selected, setSelected] = useState<string | null>(null);
   const [text, setText] = useState(""), [busy, setBusy] = useState(false), [error, setError] = useState(""), [query, setQuery] = useState<string[]>([]), [seen, setSeen] = useState<string[]>([]);
   const [lang, setLang] = useState<Lang>(setting === "auto" ? "hinglish" : setting), [picked, setPicked] = useState<string | null>(null), rooms = useRef<string[] | null>(null), container = inside?.id ?? picked, last = useRef<Reply | null>(null), results = useRef<HTMLDivElement>(null);
+  const [checking, setChecking] = useState<{ done: number; all: number } | null>(null), [stuck, setStuck] = useState(""), tried = useRef(new Set<string>()), open = useRef<string | null>(null), gone = useRef(false), working = useRef(false);
+  useEffect(() => { gone.current = false; return () => { gone.current = true; }; }, []);
+
+  const send = async (said: string, more: object = {}) => {
+    const res = await fetch("/api/ask", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: said.slice(0, 300), setting, lang, container, context: { rooms: rooms.current, query, shown: seen.slice(-30), selected }, ...more }) });
+    const r = (await res.json()) as Reply; if (!res.ok) throw new Error(r.error); return r;
+  };
+  /** The photo is already being checked, for example by the page that uploaded it, so wait until that has ended. */
+  const wait = async (said: string, id: string) => { for (let i = 0; i < 50 && !gone.current; i++) { await new Promise((ok) => setTimeout(ok, 3000)); const r = await send(said, { quick: true }).catch(() => null); if (r && !r.unchecked?.includes(id)) return; } };
+  /** Photos that were never checked are checked now, and the question is asked again until the thing turns up. */
+  async function check(said: string, ids: string[]) {
+    open.current = said; if (working.current) return;
+    working.current = true; setStuck(""); let done = 0, problem = "";
+    const again = async (quick: boolean) => { const q = open.current; if (!q || gone.current) return; const r = await send(q, { quick }).catch(() => null); if (r && open.current === q && !gone.current && (r.matches.length || !quick)) { open.current = null; show(q, r, false); } };
+    setChecking({ done, all: ids.length });
+    for (const id of ids) {
+      if (gone.current) return;
+      tried.current.add(id);
+      try { await analyze(id).catch((e) => { if (e.status !== 409) throw e; return wait(said, id); }); await again(true); } catch (e) { problem = why(e); if ([401, 429].includes((e as { status?: number }).status ?? 0)) break; }
+      setChecking({ done: ++done, all: ids.length });
+    }
+    await again(false); working.current = false; setChecking(null); setStuck(problem);
+  }
+  function show(said: string, r: Reply, start = true) {
+    setTurn({ me: said, reply: r }); setQuery(r.query); rooms.current = r.rooms; last.current = r; speak(r.speech, r.lang);
+    if (r.renamed) { const { id, name } = r.renamed; setMatches((m) => m.map((x) => (x.detection.id === id ? { ...x, itemName: name } : x))); return; }
+    const follow = r.intent === "more" || r.intent === "not_there";
+    if (r.matches.length || !follow) { setMatches(r.matches); setSelected(r.matches.length === 1 ? r.matches[0].detection.id : null); }
+    setSeen((s) => [...(follow ? s : []), ...r.matches.map((m) => m.detection.id)]);
+    if (r.matches.length) { navigator.vibrate?.(35); requestAnimationFrame(() => results.current?.scrollIntoView({ behavior: "smooth", block: "start" })); }
+    const fresh = (r.unchecked ?? []).filter((id) => !tried.current.has(id)); // once per photo, so a photo that fails cannot loop
+    if (start && r.unchecked && (fresh.length || working.current)) void check(said, fresh);
+  }
 
   async function ask(said: string) {
     if (busy) return;
-    setBusy(true); setError(""); setText(""); setTurn({ me: said, reply: null });
+    setBusy(true); setError(""); setStuck(""); setText(""); open.current = null; setTurn({ me: said, reply: null });
     try {
-      const res = await fetch("/api/ask", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: said.slice(0, 300), setting, lang, container, context: { rooms: rooms.current, query, shown: seen.slice(-30), selected } }) });
-      const r = (await res.json()) as Reply;
-      if (!res.ok) throw new Error(r.error);
+      const r = await send(said);
       setLang(r.lang);
       if (r.go) { router.push(r.go); return; }
       if (r.repeat) { if (last.current) { setTurn({ me: said, reply: last.current }); speak(last.current.speech, last.current.lang); } return; }
-      setTurn({ me: said, reply: r }); setQuery(r.query); rooms.current = r.rooms; last.current = r; speak(r.speech, r.lang);
-      if (r.renamed) { const { id, name } = r.renamed; setMatches((m) => m.map((x) => (x.detection.id === id ? { ...x, itemName: name } : x))); return; }
-      const follow = r.intent === "more" || r.intent === "not_there";
-      if (r.matches.length || !follow) { setMatches(r.matches); setSelected(r.matches.length === 1 ? r.matches[0].detection.id : null); }
-      setSeen((s) => [...(follow ? s : []), ...r.matches.map((m) => m.detection.id)]);
-      if (r.matches.length) { navigator.vibrate?.(35); requestAnimationFrame(() => results.current?.scrollIntoView({ behavior: "smooth", block: "start" })); }
+      show(said, r);
     } catch (e) { setTurn(null); setText(said); setError((e instanceof Error && !(e instanceof TypeError) && e.message) || "No connection. Check your internet and try again."); }
     finally { setBusy(false); }
   }
@@ -57,7 +84,9 @@ export function Finder({ name, setting, examples, places, inside }: { name?: str
         {turn.reply && <div aria-live="polite" data-testid="answer" className="card rise max-w-[92%] rounded-bl-md text-lg" lang={turn.reply.lang === "hi" ? "hi" : undefined}>{turn.reply.answer}</div>}</div>}
       {matches.map((m, i) => <MatchCard key={m.detection.id} m={m} lang={lang} first={i === 0} only={matches.length === 1 && turn?.reply?.answer === m.answer} selected={selected === m.detection.id} onSelect={() => setSelected(m.detection.id)} onNamed={(n) => setMatches((l) => l.map((x) => (x.detection.id === m.detection.id ? { ...x, itemName: n } : x)))} />)}
       {matches.length > 0 && <button className="btn" disabled={busy} onClick={() => ask("wahan nahi hai")}>It is not there. Show older places</button>}
-      {turn?.reply && !matches.length && turn.reply.intent === "find" && <Link className="btn btn-main" href={container ? `/containers/${container}` : "/spaces"}><Icon name="camera" />Add a new photo</Link>}
+      {checking && <div className="card relative grid gap-3 overflow-hidden" role="status"><p>Checking {checking.all === 1 ? "that photo" : `photo ${Math.min(checking.done + 1, checking.all)} of ${checking.all}`} now. Keep this page open.</p><div className="h-2 overflow-hidden rounded-full bg-line"><div className="h-full origin-left bg-cyan transition-transform" style={{ transform: `scaleX(${checking.done / checking.all})` }} /></div><span className="sweep" /></div>}
+      {stuck && !matches.length && <div className="grid gap-2"><p role="alert" className="text-center text-bad">{stuck}</p><button className="btn" onClick={() => { if (turn?.reply?.unchecked) void check(turn.me, turn.reply.unchecked); }}>Check the photos again</button></div>}
+      {turn?.reply && !matches.length && !checking && turn.reply.intent === "find" && <Link className="btn btn-main" href={container ? `/containers/${container}` : "/spaces"}><Icon name="camera" />Add a new photo</Link>}
     </div>
   </div>;
 }

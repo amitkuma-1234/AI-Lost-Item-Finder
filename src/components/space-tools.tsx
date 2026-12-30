@@ -2,7 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { createInvite, leaveSpace, moveSpace, removeMember, removeSpace, renameSpace } from "@/app/(app)/actions";
-import { analyze } from "./uploader";
+import { analyze } from "@/lib/check";
 import { useAction } from "./use-action";
 
 /** `shown` is the reason the photo card already displays, so it is not repeated here. */

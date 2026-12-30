@@ -2,6 +2,7 @@
 import exifr from "exifr";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { analyze, post, said } from "@/lib/check";
 import { ANGLE_NAME } from "@/lib/rooms";
 import type { Angle } from "@/lib/types";
 import { PhotoCamera, Sides, type Shot } from "./camera";
@@ -15,9 +16,7 @@ async function shrink(file: Blob): Promise<Blob> {
   c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k); c.getContext("2d")!.drawImage(bmp, 0, 0, c.width, c.height); bmp.close();
   return new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error("encode"))), "image/jpeg", 0.86));
 }
-const post = async (url: string, body?: FormData) => { const r = await fetch(url, { method: "POST", body }), j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error ?? "Something went wrong."); return j; };
-export async function analyze(id: string): Promise<string> { const r = await post(`/api/photos/${id}/analyze`); return `${r.found} thing${r.found === 1 ? "" : "s"} found${r.moved ? `, ${r.moved} moved` : ""}${r.ask ? ". Please confirm a possible move in My things" : ""}`; }
-const said = (e: unknown) => (e instanceof TypeError ? "No connection. Try again." : (e as Error).message), LANES = 2; // two at a time keeps phones and the AI service comfortable
+const LANES = 2; // two at a time keeps phones and the AI service comfortable
 
 /** `open` are photos that are saved but not checked yet, for example because the page was closed too early. */
 export function Uploader({ spaceId, name, counts, open }: { spaceId: string; name: string; counts: Partial<Record<Angle, number>>; open: string[] }) {

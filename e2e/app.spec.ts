@@ -173,3 +173,22 @@ test("a microphone that never opens is reported", async ({ page, context }) => {
   await expect(page.getByText("The microphone did not start")).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole("button", { name: "Ask by voice" })).toBeEnabled();
 });
+
+test("photos that were never checked are checked when something is not found", async ({ page }) => {
+  await signup(page, "Isha"); await addSpace(page, "Bedroom");
+  await page.route("**/analyze", (r) => r.abort()); await upload(page, "1000x750", "2026:12:20 10:00:00", /No connection/); await page.unroute("**/analyze"); // saved, but the AI never saw it
+  let let_go = () => {}; const held = new Promise<void>((ok) => { let_go = ok; }); await page.route("**/analyze", async (r) => { await held; await r.continue(); });
+  await page.goto("/home"); await ask(page, "where is my car key");
+  await expect(page.getByTestId("answer")).toContainText("1 photo is not checked yet"); await expect(page.getByText("Checking that photo now.")).toBeVisible(); let_go();
+  await expect(page.getByTestId("answer")).toContainText("Car key was last seen in Bedroom", { timeout: 20_000 }); await expect(page.getByTestId("match")).toHaveCount(1);
+  await ask(page, "where is my passport"); await expect(page.getByTestId("answer")).toContainText("in any photo yet"); // everything is checked now
+});
+
+test("a question waits for a photo that another page is checking", async ({ page, context }) => {
+  await signup(page, "Omar"); const id = await addSpace(page, "Bedroom");
+  await page.route("**/analyze", (r) => r.abort()); await upload(page, "1000x750", "2026:12:20 10:00:00", /No connection/);
+  const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SECRET_KEY!); await db.from("photos").update({ status: "analyzing", claimed_at: new Date().toISOString() }).eq("space_id", id);
+  const other = await context.newPage(); await other.goto("/home"); await ask(other, "where is my car key"); await expect(other.getByText("Checking that photo now.")).toBeVisible(); await other.waitForTimeout(1500);
+  const { data } = await db.from("photos").select("id,space_id,owner_id").eq("space_id", id).single(); await db.from("detections").insert({ photo_id: data!.id, space_id: id, label: "car key", label_hi: "", x: 0.1, y: 0.6, w: 0.1, h: 0.1, confidence: 0.9, source: "ai", seen_at: new Date().toISOString() }); await db.from("photos").update({ status: "ready" }).eq("space_id", id);
+  await expect(other.getByTestId("answer")).toContainText("Car key was last seen in Bedroom", { timeout: 15_000 }); await expect(other.getByText("already being checked")).toHaveCount(0);
+});

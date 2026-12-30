@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { interpret } from "@/lib/ai";
-import { describe, elsewhere, many, missing, say } from "@/lib/answers";
+import { describe, elsewhere, many, missing, say, unchecked } from "@/lib/answers";
 import { fail, guarded, quota } from "@/lib/api";
 import { getContainers, getDetections, getItems, getPhotos, getSightings, getSpaces, nameDetection, signedUrls } from "@/lib/data";
 import { roomNames, scopeOf, SIDE } from "@/lib/rooms";
@@ -13,6 +13,7 @@ export const maxDuration = 60;
 const Body = z.object({
   text: z.string().max(300), setting: z.enum(["auto", "hi", "en", "hinglish"]).default("auto"), lang: z.enum(["hi", "en", "hinglish"]).default("hinglish"),
   container: z.uuid().nullable().default(null),
+  quick: z.boolean().default(false), // asked again after each newly checked photo: uses no AI
   context: z.object({ rooms: z.array(z.uuid()).max(500).nullable().default(null), query: z.array(z.string().max(60)).max(20).default([]), shown: z.array(z.uuid()).max(30).default([]), selected: z.uuid().nullable().default(null) }).default({ rooms: null, query: [], shown: [], selected: null }),
 });
 
@@ -69,7 +70,7 @@ export async function POST(req: Request) {
       return m ? reply(m, { matches: [m] }) : reply(say("empty", lang));
     }
     let query = asked, { hits, older } = search(query, detections, items, sightings);
-    if (!hits.length && detections.length && (await quota(db, "chat"))) {
+    if (!hits.length && detections.length && !parsed.data.quick && (await quota(db, "chat"))) {
       const labels = await interpret(rest, [...new Set(detections.map((d) => d.label.toLowerCase()))]).catch((e): string[] => { console.error("interpret", e); return []; });
       if (labels.length) {
         const picked = detections.filter((d) => labels.includes(d.label.toLowerCase()));
@@ -83,6 +84,8 @@ export async function POST(req: Request) {
       const other = await present(search(query, allDetections, items, sightings).hits);
       if (other.length) return reply(elsewhere(what, where, lang), { matches: other, query, rooms: null });
     }
+    const waiting = photos.filter((p) => p.status !== "ready").map((p) => p.id);
+    if (!matches.length && waiting.length) return reply(unchecked(what, waiting.length, lang), { query, rooms: only, unchecked: waiting });
     if (!matches.length) {
       const last = new Map<string, number>(); for (const p of photos) last.set(p.space_id, Math.max(last.get(p.space_id) ?? 0, Date.parse(p.taken_at)));
       const stalest = [...spaces].sort((a, b) => (last.get(a.id) ?? 0) - (last.get(b.id) ?? 0))[0]?.name ?? null;

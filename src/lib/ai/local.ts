@@ -88,7 +88,7 @@ function wanted(named: Named[]): Map<string, Thing> {
 export type Raw = { label: string; score: number; box: number[]; placed?: boolean };
 const SEEN = 0.1, ALONE = 0.35; // a second AI saw it; it named other things but not this
 const CLEAR = 0.4; // below this the first model sometimes pointed at the wrong thing, such as a packet for a phone
-const SURE = 0.25, LOW: Record<string, number> = { book: 0.15, belt: 0.5 }; // below this it is wrong too often to show; it is always unsure about books and takes straps for belts
+const SURE = 0.25, LOW: Record<string, number> = { book: 0.15, belt: 0.6 }; // below this it is wrong too often to show; it is always unsure about books and takes straps for belts
 
 async function ask<T>(img: Img, what: object): Promise<T[]> {
   try {
@@ -123,7 +123,7 @@ function choose(raw: Raw[], by: Map<string, Thing>, named: Named[]) {
   for (const r of [...raw].sort((a, b) => rank(b) - rank(a))) {
     const box = toBox(r.box[0], r.box[1], r.box[2], r.box[3], 1, 1), t = by.get(r.label);
     if (!box || !t) continue;
-    const label = t.label, least = t.seen ? SEEN : named.length ? ALONE : LOW[label] ?? SURE;
+    const label = t.label, least = t.seen ? SEEN : named.length ? Math.max(ALONE, LOW[label] ?? 0) : LOW[label] ?? SURE;
     if (r.score < least || kept.some((k) => (iou(k.box, box) > 0.5 && !(r.placed && k.label !== label)) || ((k.label === label || (k.label === "laptop" && label === "keyboard")) && inside(box, k.box) > 0.7))) continue;
     // The best box of a kind may be faint. More of the same kind have to be about as clear, or they are nearly always mistakes.
     const best = kept.find((k) => k.label === label);
