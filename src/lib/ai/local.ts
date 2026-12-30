@@ -73,7 +73,7 @@ ring|अंगूठी|anguthi
 necklace|हार|haar,chain
 potted plant|गमला|plant,gamla,paudha,पौधा
 clock|दीवार घड़ी|ghadi,घड़ी`.trim().split("\n").map((l) => { const [label, hi, more, extra] = l.split("|"); return { label, hi, more: more.split(","), ask: [label, ...(extra?.split(",") ?? [])] }; });
-type Thing = (typeof THINGS)[number] & { look?: string; seen?: boolean };
+type Thing = (typeof THINGS)[number] & { look?: string; seen?: boolean; where?: Phrase | null };
 const BY = new Map<string, Thing>(THINGS.flatMap((t) => t.ask.map((a) => [a, t])));
 /** What to look for: the fixed list, plus whatever a second AI saw in this photo. */
 function wanted(named: Named[]): Map<string, Thing> {
@@ -81,7 +81,7 @@ function wanted(named: Named[]): Map<string, Thing> {
   for (const n of named) {
     const old = by.get(n.name) ?? THINGS.find((t) => t.more.includes(n.name));
     const t: Thing = old ? { ...old, more: [...new Set([...old.more, n.name, ...n.also])] } : { label: n.name, hi: n.hindi, more: n.also, ask: [n.name] };
-    for (const a of new Set([...t.ask, n.name])) by.set(a, { ...t, look: n.look, seen: true });
+    for (const a of new Set([...t.ask, n.name])) by.set(a, { ...t, look: n.look, where: n.where, seen: true });
   }
   return by;
 }
@@ -135,7 +135,9 @@ function choose(raw: Raw[], by: Map<string, Thing>, named: Named[]) {
 export function tidy(raw: Raw[], named: Named[] = []): Found[] {
   const kept = choose(raw, wanted(named), named);
   return kept.map((k) => ({
-    ...k.box, label: k.label, label_hi: k.t.hi, synonyms: k.t.more.slice(0, 10), appearance: k.t.look ?? "", area: null, area_box: null,
+    ...k.box, label: k.label, label_hi: k.t.hi, synonyms: k.t.more.slice(0, 10), appearance: k.t.look ?? "", area_box: null,
+    // The second AI describes each kind once. With two of a kind nobody knows which one it meant.
+    area: kept.filter((o) => o.label === k.label).length === 1 ? k.t.where ?? null : null,
     // Two of the same kind side by side do not help to tell them apart, so only other kinds are landmarks.
     spot: spotOf(k.box, kept.filter((o) => o.label !== k.label).map((o) => ({ box: o.box, label: o.label, hi: o.t.hi }))),
     confidence: Math.min(1, k.t.seen ? Math.max(k.score, 0.6) : k.score), // two AIs agree
@@ -161,6 +163,8 @@ export async function localDetect(img: Img, named: Named[] = []): Promise<Found[
   const boxes = names.length ? await ask<Omit<Raw, "score">>(img, { names }).catch(() => []) : [];
   return tidy(placed(raw, boxes, named), named);
 }
+/** Finds one thing that the second AI has just seen. Nothing if this detector finds no trace of it. */
+export const localSeek = async (img: Img, n: Named): Promise<Found[]> => (await localDetect(img, [n])).filter((f) => f.label === n.name || f.synonyms.includes(n.name));
 export async function localLocate(img: Img, label: string): Promise<Box | null> {
   const best = (await look(img, BY.get(label.toLowerCase())?.ask ?? [label.toLowerCase()], SURE)).sort((a, b) => b.score - a.score)[0];
   return best ? toBox(best.box[0], best.box[1], best.box[2], best.box[3], 1, 1) : null;

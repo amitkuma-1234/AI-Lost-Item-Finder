@@ -87,9 +87,22 @@ export function detectLang(text: string, setting: LangSetting = "auto", previous
 
 export type Intent =
   | { type: "find"; words: string[] } | { type: "name"; name: string }
+  /** What is around a thing, what is in a room or on a table, and other questions about a thing. */
+  | { type: "around" | "list" | "about"; words: string[] }
   | { type: "next" | "repeat" | "found" | "not_there" | "guide" | "more" | "leaving" | "empty" };
 
 const has = (t: string, re: RegExp) => re.test(t);
+const FILL = new Set("beside besides near nearby next close around inside under see visible there here everything thing things item items object objects all pass paas pas aas bagal aaspaas kuch kuchh sab saman samaan cheez cheezein chiz dikh dikhta paros पास आसपास बगल कुछ सब सामान चीज़ चीज़ें चीजें दिख दिखता open closed connected plugged charging charged hidden color colour khula khuli band juda rang खुला खुली बंद जुड़ा रंग चार्ज charge full empty which how he she room rooms kamra kamre house photo photos picture uske uski uska usko iske iski iska isko its them उसके उसकी उसका उसको इसके इसकी इसका इसको कमरा कमरे फोटो".split(" ").map(concept));
+/** Questions that are not "where is it?". Null for everything else. */
+function question(t: string, w: string[]): Intent | null {
+  if (has(t, /\b(where|kahan|kahaan|kaha|kidhar)\b|कहां|कहाँ|किधर/)) return null;
+  const what = has(t, /\b(what|kya)\b|क्या/), it = has(t, /\b(it|its|this|that|them|usk[aeio]|isk[aeio]|us|is ke|woh|wo|yeh|ye)\b|उस|इस|(^|\s)(वह|वो|यह|ये)(\s|$)/), words = w.filter((x) => !FILL.has(x));
+  if (what && has(t, /\b(beside|next to|near|nearby|around|close to|paas|pass|bagal|aas ?paas)\b|पास|बगल/)) return { type: "around", words };
+  const state = has(t, /\b(open|closed|connected|plugged|charging|charged|hidden|colou?r|khul[aei]|band|jud[aei]|rang|charge ho)\b|खुल|बंद|जुड़|रंग|चार्ज हो/);
+  if ((what || has(t, /^(is|are|does|has|which|how)\b/)) && (state || (it && !words.length))) return { type: "about", words };
+  if (what && has(t, /\b(on|in|inside|under|see|visible|mein|me|main|par|pe|dikh\w*)\b|(^|\s)(में|मे|पर)(\s|$)|दिख/) && words.length < 3) return { type: "list", words };
+  return null;
+}
 export function parseIntent(raw: string): Intent {
   const t = raw.normalize("NFC").trim().toLowerCase().replace(/[?!.,।]+/g, " ").replace(/\s+/g, " ").trim();
   if (!t) return { type: "empty" };
@@ -106,5 +119,5 @@ export function parseIntent(raw: string): Intent {
   if (has(t, /^(aage|agla|agli|next|continue|ok next|आगे|अगला)/)) return { type: "next" };
   if (has(t, /take me|guide me|le chalo|le jao|rasta (batao|dikhao)|kaise jau|ले चलो|रास्ता/)) return { type: "guide" };
   if (has(t, /^(aur|or) (kahan|kaha|koi|dikhao)|another one|any other|^more$|show more|doosr[ai]|dusr[ai]|और (कहां|कहाँ|कोई|दिखाओ)|दूसर[ाी]/) && !w.length) return { type: "more" };
-  return { type: "find", words: w };
+  return question(t, w) ?? { type: "find", words: w };
 }

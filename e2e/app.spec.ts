@@ -20,7 +20,7 @@ test("find, name, guide, move, confirm", async ({ page }) => {
   await page.getByRole("button", { name: "Ask by voice" }).click({ force: true });
   await expect(page.getByTestId("answer")).toContainText("आख़िरी बार Bedroom में");
   await ask(page, "Meri car ki key kahan hai?");
-  await expect(page.getByTestId("answer")).toContainText(/Car key was last seen in Bedroom\. The photo is from 20 December.*look to your left.*on the wooden table\. It is right here, left of the laptop/);
+  await expect(page.getByTestId("answer")).toContainText(/Your car key was last seen in Bedroom, on the wooden table, left of the laptop\. It is on the left side of the photo\. The photo is from 20 December/);
   await expect(page.getByTestId("match")).toHaveCount(1);
   const box = page.getByTestId("found-box"); await expect(box).toBeVisible();
   expect(await box.evaluate((e) => ["left", "top", "width", "height"].map((k) => Math.round(parseFloat((e as HTMLElement).style[k as "left"])))) ).toEqual([12, 64, 14, 11]);
@@ -137,7 +137,7 @@ test("places, rooms, sides, and searching in one place", async ({ page }) => {
 
   await page.goto("/spaces"); await expect(page.getByTestId("container")).toHaveCount(2); await expect(page.getByTestId("container").first()).toContainText("1 room, 3 photos"); await page.waitForTimeout(800); if (SHOTS) await page.screenshot(shot("places"));
   await page.getByTestId("container").first().click(); await expect(page.getByRole("heading", { name: "Find something in Home" })).toBeVisible(); // inside Home only Home is searched
-  await ask(page, "meri key kahan hai"); await expect(page.getByTestId("answer")).toContainText(/last seen in Home, Amit Room\..*left side of the room.*on the wooden table/); await expect(page.getByTestId("match")).toHaveCount(1); await page.waitForTimeout(1200); if (SHOTS) await page.screenshot(shot("search-in-home"));
+  await ask(page, "meri key kahan hai"); await expect(page.getByTestId("answer")).toContainText(/last seen in Home, Amit Room, on the wooden table.*photo of the room's left side/); await expect(page.getByTestId("match")).toHaveCount(1); await page.waitForTimeout(1200); if (SHOTS) await page.screenshot(shot("search-in-home"));
   await ask(page, "office mein meri key kahan hai"); await expect(page.getByTestId("answer")).toContainText("last seen in Office, Cabin"); // a place said aloud wins
   await page.goto("/home"); await page.getByRole("button", { name: "Office", exact: true }).click(); await ask(page, "laptop kahan hai"); await expect(page.getByTestId("answer")).toContainText("can't see Laptop in Office, but I saw it somewhere else");
   await ask(page, "mera passport kahan hai"); await expect(page.getByTestId("answer")).toContainText("Try a new photo of Cabin");
@@ -180,7 +180,7 @@ test("photos that were never checked are checked when something is not found", a
   let let_go = () => {}; const held = new Promise<void>((ok) => { let_go = ok; }); await page.route("**/analyze", async (r) => { await held; await r.continue(); });
   await page.goto("/home"); await ask(page, "where is my car key");
   await expect(page.getByTestId("answer")).toContainText("1 photo is not checked yet"); await expect(page.getByText("Checking that photo now.")).toBeVisible(); let_go();
-  await expect(page.getByTestId("answer")).toContainText("Car key was last seen in Bedroom", { timeout: 20_000 }); await expect(page.getByTestId("match")).toHaveCount(1);
+  await expect(page.getByTestId("answer")).toContainText("Your car key was last seen in Bedroom", { timeout: 20_000 }); await expect(page.getByTestId("match")).toHaveCount(1);
   await ask(page, "where is my passport"); await expect(page.getByTestId("answer")).toContainText("in any photo yet"); // everything is checked now
 });
 
@@ -190,16 +190,28 @@ test("a question waits for a photo that another page is checking", async ({ page
   const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SECRET_KEY!); await db.from("photos").update({ status: "analyzing", claimed_at: new Date().toISOString() }).eq("space_id", id);
   const other = await context.newPage(); await other.goto("/home"); await ask(other, "where is my car key"); await expect(other.getByText("Checking that photo now.")).toBeVisible(); await other.waitForTimeout(1500);
   const { data } = await db.from("photos").select("id,space_id,owner_id").eq("space_id", id).single(); await db.from("detections").insert({ photo_id: data!.id, space_id: id, label: "car key", label_hi: "", x: 0.1, y: 0.6, w: 0.1, h: 0.1, confidence: 0.9, source: "ai", seen_at: new Date().toISOString() }); await db.from("photos").update({ status: "ready" }).eq("space_id", id);
-  await expect(other.getByTestId("answer")).toContainText("Car key was last seen in Bedroom", { timeout: 15_000 }); await expect(other.getByText("already being checked")).toHaveCount(0);
+  await expect(other.getByTestId("answer")).toContainText("Your car key was last seen in Bedroom", { timeout: 15_000 }); await expect(other.getByText("already being checked")).toHaveCount(0);
 });
 
 test("a clear answer is shown and spoken in the chat, and the guide has its own page", async ({ page }) => {
   await page.addInitScript(() => { const said: string[] = []; Object.assign(window, { said }); speechSynthesis.speak = (u) => { said.push(`${u.lang} ${u.text}`); }; });
   const said = () => page.evaluate(() => (window as unknown as { said: string[] }).said);
   await signup(page, "Tony"); await addSpace(page, "Bedroom"); await upload(page, "1000x750", "2026:12:20 10:00:00", /2 things found/);
-  await page.goto("/home"); await ask(page, "meri car key kahan hai"); await expect(page.getByTestId("answer")).toContainText(/last seen in Bedroom.*look to your left.*left of the laptop/); await expect(page.getByTestId("found-box")).toBeVisible();
-  await expect(page.getByRole("dialog")).toHaveCount(0); expect(await said()).toEqual([expect.stringMatching(/^en-IN Car key was last seen in Bedroom.*left of the laptop/)]); // nothing opens by itself
+  await page.goto("/home"); await ask(page, "meri car key kahan hai"); await expect(page.getByTestId("answer")).toContainText(/last seen in Bedroom.*left of the laptop/); await expect(page.getByTestId("found-box")).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0); expect(await said()).toEqual([expect.stringMatching(/^en-IN Your car key was last seen in Bedroom.*left of the laptop/)]); // nothing opens by itself
   await ask(page, "मेरी कार की चाबी कहां है"); await expect(page.getByTestId("answer")).toContainText("को आख़िरी बार Bedroom में देखा गया था"); expect((await said()).at(-1)).toMatch(/^hi-IN /);
   await page.getByRole("link", { name: "Take me there" }).click(); await page.waitForURL("**/guide/**"); await page.getByRole("button", { name: "आगे" }).click(); await expect(page.getByTestId("step")).toContainText("बाईं तरफ़ देखिए");
   await page.getByRole("button", { name: "आगे" }).click(); expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0); await page.getByRole("button", { name: "मिल गया" }).click(); await expect(page.getByRole("heading", { name: "मिल गया!" })).toBeVisible();
+});
+
+test("questions about the scene, and a closer second look for what was missed", async ({ page }) => {
+  await signup(page, "Ravi"); await addSpace(page, "Bedroom"); await upload(page, "1000x750", "2026:12:20 10:00:00", /2 things found/); await page.goto("/home"); const answer = page.getByTestId("answer");
+  await ask(page, "where is my car key"); await expect(answer).toContainText("Your car key was last seen in Bedroom");
+  await ask(page, "what is beside it?"); await expect(answer).toContainText("Around your car key: the laptop is to its right."); await expect(page.getByTestId("match")).toHaveCount(1);
+  await ask(page, "is my laptop open?"); await expect(answer).toContainText("It looks closed in this photo."); await expect(page.getByTestId("match")).toContainText("laptop");
+  await ask(page, "bedroom mein kya kya hai"); await expect(answer).toContainText(/photos of Bedroom I can see: (car key, laptop|laptop, car key)\./);
+  await ask(page, "what is on the table?"); await expect(answer).toContainText("photos of the table I can see");
+  await ask(page, "where is my torch"); await expect(answer).toContainText("I can't see Torch in any photo yet"); await expect(page.getByText("Looking again, more closely, at photo 1 of 1")).toBeVisible();
+  await expect(answer).toContainText("Your torch was last seen in Bedroom"); await expect(page.getByTestId("found-box")).toBeVisible();
+  await ask(page, "where is my passport"); await expect(page.getByText("I looked again closely at the newest photo and still can’t see it.")).toBeVisible(); await expect(answer).toContainText("I can't see Passport in any photo yet"); await expect(page.getByTestId("match")).toHaveCount(0);
 });

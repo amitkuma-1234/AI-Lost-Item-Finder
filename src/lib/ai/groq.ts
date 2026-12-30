@@ -2,6 +2,7 @@ import "server-only";
 import sharp from "sharp";
 import { z } from "zod";
 import type { Verdict } from "../matching";
+import type { Phrase } from "../types";
 import { AiError, type Img } from "./provider";
 
 // Groq's vision model names things very well but draws boxes in the wrong place, so it only says what is there.
@@ -11,7 +12,7 @@ export const hasGroq = () => Boolean(process.env.GROQ_API_KEY);
 const call = (path: string, init: RequestInit, ms: number) => fetch(`${process.env.GROQ_BASE_URL || "https://api.groq.com/openai/v1"}${path}`, { ...init, method: "POST", signal: AbortSignal.timeout(ms), headers: { authorization: `Bearer ${process.env.GROQ_API_KEY}`, ...init.headers } });
 const wait = (s: number) => new Promise((ok) => setTimeout(ok, s * 1000));
 
-async function chat<T>(schema: z.ZodType<T>, model: string, effort: string, system: string, parts: (string | Img)[], max: number, patience = 8): Promise<T> {
+async function chat<T>(schema: z.ZodType<T>, model: string, effort: string, system: string, parts: (string | Img)[], max: number, patience = 8, twice = true): Promise<T> {
   const content = await Promise.all(parts.map(async (p) => (typeof p === "string" ? { type: "text", text: p } : { type: "image_url", image_url: { url: `data:image/jpeg;base64,${(await sharp(p.data).resize(1024, 1024, { fit: "inside", withoutEnlargement: true }).jpeg({ quality: 82 }).toBuffer()).toString("base64")}` } })));
   const body = (temperature: number) => JSON.stringify({ model, reasoning_effort: effort, temperature, max_completion_tokens: max, response_format: { type: "json_schema", json_schema: { name: "answer", strict: true, schema: z.toJSONSchema(schema) } }, messages: [{ role: "system", content: system }, { role: "user", content }] });
   const until = Date.now() + patience * 1000; // the free plan allows about three photos a minute
@@ -21,19 +22,39 @@ async function chat<T>(schema: z.ZodType<T>, model: string, effort: string, syst
     const pause = Number(res.headers.get("retry-after"));
     if (res.status === 429 && pause > 0 && Date.now() + pause * 1000 < until) { await wait(pause + 0.5 + Math.random()); continue; }
     // The model sometimes breaks off its JSON; a second try usually works.
-    if (res.status === 400 && !broke && (await res.clone().text()).includes("json_validate_failed")) { broke = true; continue; }
+    if (res.status === 400 && (await res.clone().text()).includes("json_validate_failed")) { if (broke || !twice) throw new AiError("bad_output", "broken JSON"); broke = true; continue; }
     if (!res.ok) throw new AiError([401, 403, 404].includes(res.status) ? "config" : "busy", `groq ${res.status} ${(await res.text()).replace(/org_\w+/g, "").slice(0, 200)}`);
     const out = (await res.json()) as { choices: { message: { content: string } }[] };
     try { return schema.parse(JSON.parse(out.choices[0].message.content)); } catch { throw new AiError("bad_output"); }
   }
 }
 
-const Names = z.object({ things: z.array(z.object({ name: z.string(), hindi: z.string(), also: z.array(z.string()), look: z.string() })) });
-export type Named = z.infer<typeof Names>["things"][number];
-export const nameThings = async (img: Img, rules: string): Promise<Named[]> => (await chat(Names, EYES, "none", `You list household objects so people can find lost things. ${rules}`, [img,
-  `List each kind of movable object that is really visible, the easiest to lose first, at most 15. Skip walls, floors, curtains and fixed furniture. Never list a kind twice.
-name: plain English, 1 to 3 words. hindi: everyday Hindi name in Devanagari. also: 2 other everyday names in English or Hinglish. look: colour and one distinguishing mark, at most 6 English words.`], 700, 60)).things
-  .map((t) => ({ name: t.name.trim().toLowerCase().slice(0, 60), hindi: t.hindi.trim().slice(0, 60), also: t.also.map((a) => a.trim().slice(0, 40)).filter(Boolean).slice(0, 4), look: t.look.trim().slice(0, 100) })).filter((t) => t.name).slice(0, 15);
+const Thing = z.object({ name: z.string(), hindi: z.string(), also: z.array(z.string()), look: z.string(), where: z.object({ en: z.string(), hi: z.string(), hinglish: z.string() }) }), Names = z.object({ things: z.array(Thing) });
+export type Named = Omit<z.infer<typeof Thing>, "where"> & { where?: Phrase | null };
+const FIELDS = `name: plain English, 1 to 3 words. hindi: everyday Hindi name in Devanagari. also: 2 other everyday names in English or Hinglish. look: colour and one distinguishing mark, and "open" or "closed" if that is clear, at most 8 English words.
+where: the surface or furniture it is on, in, under or hanging from, at most 7 words, lower case, no full stop, without naming the thing itself: en "on the bed", hi "बिस्तर पर", hinglish "bed par". Add "partly hidden under the blanket" only if that is visible, and "connected to a cable" only if you can see the cable join it. Do not say left or right. Leave all three empty if you are not sure.`;
+const tidyName = (t: z.infer<typeof Thing>): Named => {
+  const w = (s: string) => s.trim().replace(/[.।]+$/, "").slice(0, 90), where = { en: w(t.where.en), hi: w(t.where.hi), hinglish: w(t.where.hinglish) };
+  return { name: t.name.trim().toLowerCase().slice(0, 60), hindi: t.hindi.trim().slice(0, 60), also: t.also.map((a) => a.trim().slice(0, 40)).filter(Boolean).slice(0, 4), look: t.look.trim().slice(0, 100), where: where.en && where.hi ? where : null };
+};
+const Short = z.object({ things: z.array(z.object({ name: z.string(), hindi: z.string(), also: z.array(z.string()), look: z.string() })) });
+export async function nameThings(img: Img, rules: string): Promise<Named[]> {
+  const system = `You list household objects so people can find lost things. ${rules}`;
+  const task = (most: number) => `Go over the whole photo: left, middle, right, top, bottom, the corners, the background, shelves and open containers, and things partly hidden behind or under others. List each kind of movable object that is really visible, the easiest to lose first, at most ${most}. Skip walls, floors, curtains and fixed furniture. Never list a kind twice.`;
+  const full = await chat(Names, EYES, "none", system, [img, `${task(14)}\n${FIELDS}`], 1800, 60, false).catch((e) => { if (e instanceof AiError && e.code === "bad_output") return null; throw e; });
+  // The long answer sometimes breaks off. The names alone matter most, so then only those are asked for.
+  const things = full?.things ?? (await chat(Short, EYES, "none", system, [img, `${task(14)}\n${FIELDS.split("\n")[0]}`], 800, 60)).things.map((t) => ({ ...t, where: { en: "", hi: "", hinglish: "" } }));
+  return things.map(tidyName).filter((t) => t.name).slice(0, 14);
+}
+
+/** A second, closer look for one thing. Null when it is not clearly there. */
+export async function seekThing(img: Img, rules: string, wanted: string): Promise<Named | null> {
+  const { visible, thing } = await chat(z.object({ visible: z.boolean(), thing: Thing }), EYES, "none", `You search a photo for one lost object. ${rules}`, [img, `Someone is looking for: ${JSON.stringify(wanted)} (English, Hindi or Hinglish).
+Search section by section: left, middle, right, top, bottom, corners, foreground, background. Look behind and under other objects, in open containers and on shelves. visible: true only if you clearly see that object, or a part of it that can be nothing else. A similar object is not enough. If false, leave the texts empty.
+${FIELDS}`], 400, 20);
+  const t = tidyName(thing); return visible && t.name ? t : null;
+}
+export const lookAt = async <T>(schema: z.ZodType<T>, system: string, parts: (string | Img)[]) => chat(schema, EYES, "none", system, parts, 500, 20);
 
 /** Both objects go into one picture, because the free plan counts every picture as about 2000 tokens. */
 export async function groqCompare(known: Img, fresh: Img, system: string, question: string): Promise<Verdict> {

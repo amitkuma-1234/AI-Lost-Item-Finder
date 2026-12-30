@@ -1,12 +1,12 @@
 import "server-only";
 import { z } from "zod";
 import { iou } from "../boxes";
-import type { Box, Phrase } from "../types";
+import type { Box, Lang, Phrase } from "../types";
 import type { Verdict } from "../matching";
 import { anthropicProvider } from "./anthropic";
 import { geminiProvider } from "./gemini";
-import { groqCompare, groqPick, hasGroq, nameThings } from "./groq";
-import { localDetect, localLocate } from "./local";
+import { groqCompare, groqPick, hasGroq, lookAt, nameThings, seekThing } from "./groq";
+import { localDetect, localLocate, localSeek } from "./local";
 import { AiError, type Img, type Provider } from "./provider";
 export { AiError, type Img } from "./provider";
 
@@ -32,16 +32,24 @@ const DetectSchema = z.object({ objects: z.array(z.object({
 
 export type Found = Box & { label: string; label_hi: string; synonyms: string[]; appearance: string; area: Phrase | null; area_box: Box | null; spot: Phrase | null; confidence: number };
 
-export async function detect(img: Img, room: string): Promise<Found[]> {
+/** True when an AI is set up that can look at a photo again and answer questions about it. */
+export const canLook = () => !isLocal() || hasGroq();
+/** Lists the things in a photo. With `wanted` it searches closely for that one thing only. */
+export async function detect(img: Img, room: string, wanted?: string): Promise<Found[]> {
+  if (isLocal() && wanted) { const n = await seekThing(img, RULES, wanted); return n ? localSeek(img, n) : []; }
   if (isLocal()) return localDetect(img, hasGroq() ? await nameThings(img, RULES).catch((e) => { console.error("names", e); return []; }) : []);
   const p = provider();
-  const out = await p.ask(DetectSchema, `You catalogue household objects so people can find lost things. ${RULES}`, [img, `Photo of the room "${room}", ${img.width}x${img.height} pixels.
-List every separate movable object someone might look for: keys, wallets, glasses, phones, chargers, remotes, books, documents, bags, medicine, tools, clothes, bottles and similar. Small, partly hidden and cluttered objects matter most. Give each object its own entry, even when several are the same kind. Skip walls, floors, fixed furniture and people. At most 40 objects, the most losable first.
+  const task = wanted
+    ? `Someone cannot find this: ${JSON.stringify(wanted)} (English, Hindi or Hinglish). Search section by section, behind and under other objects, in open containers and on shelves. List only that object, and only if you clearly see it or a part of it that can be nothing else. A similar object is not enough.`
+    : `Go over the whole photo: left, middle, right, top, bottom, the corners, the background, shelves, open containers, and things partly hidden behind or under others.
+List every separate movable object someone might look for: keys, wallets, glasses, phones, chargers, remotes, books, documents, bags, medicine, tools, clothes, bottles and similar. Small, partly hidden and cluttered objects matter most. Give each object its own entry, even when several are the same kind. Skip walls, floors, fixed furniture and people. At most 40 objects, the most losable first.`;
+  const out = await p.ask(DetectSchema, `${wanted ? "You search a photo for one lost object" : "You catalogue household objects so people can find lost things"}. ${RULES}`, [img, `Photo of the room "${room}", ${img.width}x${img.height} pixels.
+${task}
 ${p.boxFormat} Make boxes tight around the visible part.
 - label: short plain English, most specific name you are sure of ("car key" only if it is clearly for a car, otherwise "key").
 - label_hi: common Hindi name in Devanagari. synonyms: up to 8 everyday names for the object itself in English, Hinglish and Hindi.
-- appearance: colour, material and distinguishing marks, under 20 words.
-- area: the furniture or part of the room it is on or in ("on the wooden table"). area_box_2d: box of that furniture, or null.
+- appearance: colour, material and distinguishing marks, and whether it is open or closed if that is clear, under 20 words.
+- area: the furniture or part of the room it is on or in ("on the wooden table", "under the bed", "inside the open drawer"). Add "partly hidden under the blanket" only if visible, and "connected to a cable" only if you see the cable join it. area_box_2d: box of that furniture, or null.
 - spot: where on it, using visible neighbours ("left of the laptop"). Left and right are as seen in the photo.
 - Each phrase is short, lower case, without the object's name and without a full stop: en in English, hi in Devanagari, hinglish in Latin letters ("laptop ke left mein").
 - confidence: 0 to 1 that the label is right.
@@ -70,6 +78,19 @@ export async function interpret(query: string, labels: string[]): Promise<string
   const question = `Request: ${JSON.stringify(query.slice(0, 300))}\nLabels:\n${list.map((l, i) => `${i}: ${l}`).join("\n")}\nReturn the numbers of labels that name the object asked for, also when the request only describes it. Return an empty list if none does. Do not return merely related objects.`;
   const picked = isLocal() ? await groqPick(system, question) : (await provider().ask(z.object({ matches: z.array(z.number()) }), system, [question], "low")).matches;
   return [...new Set(picked)].map((i) => list[i]).filter(Boolean);
+}
+
+/** Answers a question about one thing in a photo, from what is visible there and nothing else. */
+export async function tellAbout(img: Img, thing: { name: string; box: Box }, question: string, lang: Lang): Promise<{ answer: string; speech: string }> {
+  const at = (n: number) => `${Math.round(n * 100)}%`, { x, y, w, h } = thing.box;
+  const schema = z.object({ answer: z.string(), spoken: z.string() }), system = `You answer questions about one photo for someone looking for their things. ${RULES}`;
+  const parts = [img, `The question is about the ${JSON.stringify(thing.name)} that lies ${at(x)} to ${at(x + w)} from the left and ${at(y)} to ${at(y + h)} from the top of the photo.
+Question: ${JSON.stringify(question.slice(0, 300))}
+Answer in 1 or 2 short, natural, friendly sentences in ${{ en: "simple English", hi: "simple Hindi in Devanagari", hinglish: "simple Hinglish in Latin letters" }[lang]}. Say what is visible as a fact, and say "it looks like" for what you only conclude. If the photo does not show the answer, or is too dark or blurred, say so. Say a device is charging only if you see its cable plugged in at both ends or a charging light; otherwise say what you do see. This is an older photo, not a live view. No percentages or coordinates.
+spoken: the same answer to be read aloud, ${lang === "en" ? "in English" : "in Hindi in Devanagari"}.`];
+  const out = isLocal() ? await lookAt(schema, system, parts) : await provider().ask(schema, system, parts, "low");
+  const answer = out.answer.trim().slice(0, 600); if (!answer) throw new AiError("bad_output");
+  return { answer, speech: out.spoken.trim().slice(0, 600) || answer };
 }
 
 export type Look = { item: Box | null; landmark: { box: Box; name: Phrase } | null };

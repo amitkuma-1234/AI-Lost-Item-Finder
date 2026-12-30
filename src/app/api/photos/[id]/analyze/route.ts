@@ -1,20 +1,14 @@
 import { NextResponse } from "next/server";
 import { AiError, compare, detect, type Img } from "@/lib/ai";
 import { AI_OFF, fail, guarded, quota, UUID } from "@/lib/api";
-import { getDetections, getItems, getSightings } from "@/lib/data";
+import { getDetections, getItems, getSightings, loadPhoto as load } from "@/lib/data";
 import { crop } from "@/lib/images";
 import { candidates, decide, type Verdict } from "@/lib/matching";
 import { itemHistory } from "@/lib/search";
 import type { Db } from "@/lib/supabase/server";
-import type { Detection, Photo } from "@/lib/types";
+import type { Detection } from "@/lib/types";
 
 export const maxDuration = 120;
-
-async function load(db: Db, p: Pick<Photo, "path" | "width" | "height">): Promise<Img> {
-  const { data, error } = await db.storage.from("photos").download(p.path);
-  if (error) throw error;
-  return { data: Buffer.from(await data.arrayBuffer()), width: p.width, height: p.height };
-}
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   return guarded(req, async (db) => {

@@ -4,7 +4,7 @@
 
 **Lost Items. Found Intelligently.** Photograph your rooms, then ask "Meri car ki key kahan hai?" in Hindi, English or Hinglish. Blifark shows the photo, boxes the key, says where it was last seen and guides you there.
 
-**How it answers:** it says and writes the room, the date of the photo, which way to look and the exact spot, and boxes the thing in the photo. **Take me there** shows the same way one step at a time. All of it comes from the photo, never from a guess. Questions in Hindi script are answered in Hindi; English and Hinglish are answered in English, unless you choose a language in Settings.
+**How it answers:** it says and writes the room, the date of the photo, which way to look and the exact spot, and boxes the thing in the photo. **Take me there** shows the same way one step at a time. All of it comes from the photo, never from a guess. You can go on asking: "what is beside it?", "is it open?", "what is on the table?", "bedroom mein kya kya hai". When something is not found, the three newest photos are looked at again closely for that one thing. Questions in Hindi script are answered in Hindi; English and Hinglish are answered in English, unless you choose a language in Settings.
 
 **How it is organised:** a *place* (Home, Office) holds *rooms* (kitchen, hall, bathroom), and a room holds as many photos as you like, sorted by side: front, left, right, up and down. Search everywhere, or open a place or room and search only there, by voice or by typing. To fill a room quickly, use **Scan this room**: press Start and walk slowly, and the camera takes a photo of each new view by itself, up to 30. You check the photos before they are saved.
 

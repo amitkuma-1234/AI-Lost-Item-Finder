@@ -1,16 +1,17 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { interpret } from "@/lib/ai";
+import { canLook, interpret, tellAbout } from "@/lib/ai";
 import { describe, elsewhere, many, missing, say, unchecked } from "@/lib/answers";
 import { fail, guarded, quota } from "@/lib/api";
-import { getContainers, getDetections, getItems, getPhotos, getSightings, getSpaces, nameDetection, signedUrls } from "@/lib/data";
-import { buildSteps, tour } from "@/lib/navigation";
+import { getContainers, getDetections, getItems, getPhotos, getSightings, getSpaces, loadPhoto, nameDetection, signedUrls } from "@/lib/data";
+import { besideIt, whatIsIn, whereIs } from "@/lib/navigation";
 import { roomNames, scopeOf, SIDE } from "@/lib/rooms";
 import { search, type Hit } from "@/lib/search";
-import type { Lang, Match } from "@/lib/types";
+import type { Detection, Lang, Match } from "@/lib/types";
 import { concept, contentWords, detectLang, parseIntent, words } from "@/lib/words";
 
 export const maxDuration = 60;
+const SEEK = 3; // photos that are looked at again for a thing that was not found
 const Body = z.object({
   text: z.string().max(300), setting: z.enum(["auto", "hi", "en", "hinglish"]).default("auto"), lang: z.enum(["hi", "en", "hinglish"]).default("en"),
   container: z.uuid().nullable().default(null),
@@ -40,8 +41,8 @@ export async function POST(req: Request) {
     const [allSpaces, containers, allPhotos, allDetections, items, sightings] = await Promise.all([getSpaces(db), getContainers(db), getPhotos(db), getDetections(db), getItems(db), getSightings(db)]);
     // Where to look: the container on screen, or a container or room named in the question. Follow-ups keep the last choice.
     const follow = intent.type === "more" || intent.type === "not_there", chosen = containers.find((c) => c.id === parsed.data.container);
-    const house = follow ? null : scopeOf(text, containers), near = allSpaces.filter((s) => (house ? house.ids.includes(s.container_id) : !chosen || s.container_id === chosen.id));
-    const spot = follow ? null : scopeOf(house?.rest ?? text, near) ?? scopeOf(house?.rest ?? text, allSpaces), rest = spot?.rest ?? house?.rest ?? text;
+    const alone = intent.type === "list", house = follow ? null : scopeOf(text, containers, alone), near = allSpaces.filter((s) => (house ? house.ids.includes(s.container_id) : !chosen || s.container_id === chosen.id));
+    const spot = follow ? null : scopeOf(house?.rest ?? text, near, alone) ?? scopeOf(house?.rest ?? text, allSpaces, alone), rest = spot?.rest ?? house?.rest ?? text;
     const where = [house?.name ?? (spot ? null : chosen?.name), spot?.name].filter(Boolean).join(", ");
     const only = follow ? context.rooms : spot ? spot.ids : house || chosen ? near.map((s) => s.id) : null, inside = new Set(only ?? allSpaces.map((s) => s.id));
     const spaces = allSpaces.filter((s) => inside.has(s.id)), photos = allPhotos.filter((p) => inside.has(p.space_id)), detections = allDetections.filter((d) => inside.has(d.space_id));
@@ -52,15 +53,37 @@ export async function POST(req: Request) {
       const urls = await signedUrls(db, [...new Set(list.map((h) => h.detection.photo_id))].map((id) => photo.get(id)!));
       return list.map(({ detection: d, item }) => {
         const p = photo.get(d.photo_id)!, name = item?.name ?? (lang === "hi" && d.label_hi ? d.label_hi : d.label);
-        const title = name[0].toUpperCase() + name.slice(1), where = room.get(d.space_id) ?? "", side = p.angle && SIDE[p.angle], steps = buildSteps({ detection: d, name: title, room: where, lang, side, others: allDetections });
-        return { detection: d, steps, space: room.get(d.space_id) ?? "", itemId: item?.id ?? null, itemName: item?.name ?? null, photo: { id: p.id, url: urls.get(p.id) ?? null, width: p.width, height: p.height }, ...describe(d, title, where, lang, undefined, side) };
+        const title = name[0].toUpperCase() + name.slice(1), where = room.get(d.space_id) ?? "", side = p.angle && SIDE[p.angle];
+        return { detection: d, space: room.get(d.space_id) ?? "", itemId: item?.id ?? null, itemName: item?.name ?? null, photo: { id: p.id, url: urls.get(p.id) ?? null, width: p.width, height: p.height }, ...describe(d, title, where, lang, undefined, side) };
       });
     };
+
+    const itemOf = (d: Detection) => items.find((i) => sightings.some((s) => s.item_id === i.id && s.detection_id === d.id && s.status === "confirmed")) ?? null;
+    const full = (m: Match) => { const p = photo.get(m.detection.photo_id)!; return whereIs({ detection: m.detection, name: nameOf(m), own: !!m.itemName, room: m.space, lang, side: p.angle && SIDE[p.angle], others: allDetections }); };
+    const nameOf = (m: Match) => { const n = m.itemName ?? (lang === "hi" && m.detection.label_hi ? m.detection.label_hi : m.detection.label); return n[0].toUpperCase() + n.slice(1); };
+    /** The newest checked photos, for a second and closer look. Those whose find the user has already rejected are left out. */
+    const again = (what: string, not: Set<string> = new Set()) => { const list = photos.filter((p) => p.status === "ready" && !not.has(p.id)).slice(0, SEEK).map((p) => p.id); return !parsed.data.quick && canLook() && what && list.length ? { seek: { text: what.slice(0, 120), photos: list } } : {}; };
+
+    if (intent.type === "around" || intent.type === "about") {
+      // The thing named in the question, else the one on screen.
+      const named = intent.words.map((w) => search([w], detections, items, sightings).hits[0]?.detection).find(Boolean), d = named ?? (intent.words.length ? undefined : allDetections.find((x) => x.id === target));
+      const [m] = d ? await present([{ detection: d, item: itemOf(d), score: 1 }]) : [];
+      if (!m) return reply(say(intent.words.length ? "unseen" : context.shown.length ? "pick" : "first", lang));
+      if (intent.type === "around") return reply(besideIt(m.detection, nameOf(m), allDetections, lang), { matches: [m] });
+      if (!canLook()) return reply(say("unseen", lang), { matches: [m] });
+      if (!(await quota(db, "chat"))) return fail("You have asked a lot for now. Try again later.", 429);
+      return reply(await tellAbout(await loadPhoto(db, photo.get(m.detection.photo_id)!), { name: m.detection.label, box: m.detection }, text, lang), { matches: [m] });
+    }
+    if (intent.type === "list") {
+      const about = contentWords(rest).filter((w) => intent.words.includes(w)), on = (d: Detection) => { const said = new Set(contentWords(`${d.area?.en ?? ""} ${d.area?.hinglish ?? ""} ${d.area?.hi ?? ""}`)); return about.every((w) => said.has(w)); };
+      const list = detections.filter(on), label = about.length ? `${lang === "en" ? "the " : ""}${words(rest).filter((w) => about.includes(concept(w))).join(" ").toLowerCase()}` : where || { en: "your rooms", hi: "आपके कमरों", hinglish: "aapke rooms" }[lang];
+      return list.length ? reply(whatIsIn(list, about.length && where ? `${label}, ${where}` : label, lang)) : reply(say("unseen", lang));
+    }
 
     if (follow) {
       const { hits, older } = search(context.query, detections, items, sightings), seen = new Set(context.shown);
       const rest = await present([...hits, ...older].filter((h) => !seen.has(h.detection.id)));
-      return rest.length ? reply(say("older", lang), { matches: rest }) : reply(say("noOlder", lang));
+      return rest.length ? reply(say("older", lang), { matches: rest }) : reply(say("noOlder", lang), intent.type === "not_there" ? again(context.query.join(" "), new Set(allDetections.filter((d) => seen.has(d.id)).map((d) => d.photo_id))) : {});
     }
 
     // "yeh kahan hai?" after a result means the thing on screen.
@@ -68,8 +91,8 @@ export async function POST(req: Request) {
     if (!asked.length) {
       const d = allDetections.find((x) => x.id === target);
       if (!d) return reply(say("empty", lang));
-      const [m] = await present([{ detection: d, item: items.find((i) => sightings.some((s) => s.item_id === i.id && s.detection_id === d.id && s.status === "confirmed")) ?? null, score: 1 }]);
-      return m ? reply(tour(m.steps), { matches: [m] }) : reply(say("empty", lang));
+      const [m] = await present([{ detection: d, item: itemOf(d), score: 1 }]);
+      return m ? reply(full(m), { matches: [m] }) : reply(say("empty", lang));
     }
     let query = asked, { hits, older } = search(query, detections, items, sightings);
     if (!hits.length && detections.length && !parsed.data.quick && (await quota(db, "chat"))) {
@@ -91,8 +114,8 @@ export async function POST(req: Request) {
     if (!matches.length) {
       const last = new Map<string, number>(); for (const p of photos) last.set(p.space_id, Math.max(last.get(p.space_id) ?? 0, Date.parse(p.taken_at)));
       const stalest = [...spaces].sort((a, b) => (last.get(a.id) ?? 0) - (last.get(b.id) ?? 0))[0]?.name ?? null;
-      return reply(missing(what, stalest, lang), { query, rooms: only });
+      return reply(missing(what, stalest, lang), { query, rooms: only, ...again(what) });
     }
-    return reply(matches.length === 1 ? tour(matches[0].steps) : many(matches.length, lang), { matches, query, older: older.length, rooms: only });
+    return reply(matches.length === 1 ? full(matches[0]) : many(matches.length, lang), { matches, query, older: older.length, rooms: only });
   });
 }

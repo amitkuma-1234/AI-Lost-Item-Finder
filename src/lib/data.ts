@@ -1,5 +1,6 @@
 import "server-only";
 import type { Container, Detection, Item, Photo, Sighting, Space, SpaceLink } from "./types";
+import type { Img } from "./ai";
 import type { Db } from "./supabase/server";
 
 const PAGE = 1000, MAX = 8000;
@@ -32,6 +33,11 @@ export const getItems = (db: Db) => all<Item>((a, b) => db.from("items").select(
 export const getSightings = (db: Db) => all<Sighting>((a, b) => db.from("item_sightings").select("item_id,detection_id,status,score").order("created_at").order("detection_id").range(a, b));
 export const getLinks = (db: Db) => all<SpaceLink>((a, b) => db.from("space_links").select("from_space,to_space,hint").order("from_space").order("to_space").range(a, b));
 
+export async function loadPhoto(db: Db, p: Pick<Photo, "path" | "width" | "height">): Promise<Img> {
+  const { data, error } = await db.storage.from("photos").download(p.path);
+  if (error) throw error;
+  return { data: Buffer.from(await data.arrayBuffer()), width: p.width, height: p.height };
+}
 export async function signedUrls(db: Db, photos: { id: string; path: string }[]): Promise<Map<string, string>> {
   if (!photos.length) return new Map();
   const { data } = await db.storage.from("photos").createSignedUrls(photos.map((p) => p.path), 3600);

@@ -16,6 +16,7 @@ describe("naming a place in the question", () => {
     ["office mein meri key kahan hai", "o", ["key"]], ["meri key office mein kahan hai", "o", ["key"]], ["ghar me mera wallet kahan hai", "h", ["wallet"]], ["Where is my wallet in the office?", "o", ["wallet"]],
     ["amit room mein charger kahan hai", "a", ["charger"]], ["home wali key kahan hai", "h", ["key"]], ["ऑफिस में मेरी चाबी कहां है", "o", ["key"]], ["ghar ke andar mera phone kahan hai", "h", ["phone"]],
   ])("%s", (text, id, thing) => { const s = scopeOf(text, PLACES)!; expect(s.ids).toEqual([id]); expect(contentWords(s.rest)).toEqual(thing); });
+  it("a place alone is enough when asking what is in it", () => expect(scopeOf("kitchen mein kya hai", PLACES, true)?.ids).toEqual(["k1", "k2"]));
   it("two rooms with the same name are both meant", () => expect(scopeOf("kitchen mein cup kahan hai", PLACES)?.ids).toEqual(["k1", "k2"]));
   it.each(["meri car ki key kahan hai", "where is my office bag", "mera wallet kahan hai", "office mein kahan hai"])("%s names no place", (text) => expect(scopeOf(text, PLACES)).toBeNull());
 });

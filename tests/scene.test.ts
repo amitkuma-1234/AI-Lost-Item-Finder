@@ -1,0 +1,43 @@
+import { describe, expect, it } from "vitest";
+import { tidy } from "@/lib/ai/local";
+import { besideIt, whatIsIn, whereIs } from "@/lib/navigation";
+import type { Detection } from "@/lib/types";
+import { parseIntent } from "@/lib/words";
+
+const det = (id: string, label: string, x: number, y: number, o: Partial<Detection> = {}): Detection => ({ id, photo_id: "p", space_id: "s", label, label_hi: "", synonyms: [], appearance: "", x, y, w: 0.1, h: 0.1, area: null, area_box: null, spot: null, confidence: 0.9, source: "ai", seen_at: "2026-12-20T10:00:00Z", ...o });
+const now = new Date("2026-12-20T12:00:00Z"), bed = { en: "on the bed", hi: "बिस्तर पर", hinglish: "bed par" };
+const laptop = det("1", "laptop", 0.7, 0.4, { label_hi: "लैपटॉप", area: bed, spot: { en: "right of the pillow", hi: "तकिया के दाईं तरफ़", hinglish: "pillow ke right mein" } });
+const all = [laptop, det("2", "pillow", 0.5, 0.4), det("3", "notebook", 0.7, 0.6, { label_hi: "कॉपी" }), det("4", "phone", 0.7, 0.45, { photo_id: "other" }), det("5", "belt", 0.72, 0.5, { confidence: 0.2 })];
+
+describe("questions about the scene", () => {
+  it.each([
+    ["what is beside it?", "around"], ["what is next to my laptop", "around"], ["uske paas kya hai", "around"], ["उसके पास क्या है", "around"],
+    ["is it open?", "about"], ["what colour is it", "about"], ["is my laptop connected to the charger?", "about"], ["kya woh charge ho raha hai", "about"], ["क्या वह खुला है", "about"],
+    ["what is on the table?", "list"], ["bedroom mein kya kya hai", "list"], ["what can you see in the bedroom", "list"], ["बेडरूम में क्या है", "list"],
+    // still ordinary searches
+    ["where is my charger", "find"], ["meri key kahan hai", "find"], ["yeh kahan hai", "find"], ["what about my keys", "find"], ["I can't find my headphones", "find"], ["kya meri key table par dekhi thi", "find"], ["मेरा पर्स कहां है", "find"], ["phone", "find"], ["wahan nahi hai", "not_there"], ["yeh meri car key hai", "name"],
+  ])("%s -> %s", (t, type) => expect(parseIntent(t).type).toBe(type));
+  it("keeps the thing that the question names", () => { expect(parseIntent("what is next to my laptop")).toMatchObject({ words: ["laptop"] }); expect(parseIntent("what is beside it")).toMatchObject({ words: [] }); for (const t of ["uske paas kya hai", "उसके पास क्या है", "iska rang kya hai"]) expect(parseIntent(t)).toMatchObject({ words: [] }); });
+});
+describe("answers about the scene", () => {
+  const go = (o = {}) => whereIs({ detection: laptop, name: "Laptop", own: false, room: "Bedroom", lang: "en", others: all, now, ...o }).answer;
+  it("room, surface, neighbours, part of the photo and date", () => expect(go()).toBe("Your laptop was last seen in Bedroom, on the bed, right of the pillow. It is on the right side of the photo. The notebook is below it in the photo. The photo is from today, 3:30 pm."));
+  it("Hindi", () => expect(go({ lang: "hi", name: "लैपटॉप" })).toBe("लैपटॉप को आख़िरी बार Bedroom में देखा गया था, बिस्तर पर, तकिया के दाईं तरफ़। यह फ़ोटो में दाईं तरफ़ है। कॉपी फ़ोटो में इससे नीचे है। फ़ोटो आज, 3:30 pm की है।"));
+  it("the user's own name is kept", () => expect(go({ name: "My Office Laptop", own: true })).toContain("Your Office Laptop was"));
+  it("says nothing it does not know", () => expect(go({ detection: det("9", "key", 0.45, 0.4, { photo_id: "alone" }), name: "Key" })).toBe("Your key was last seen in Bedroom. It is in the middle of the photo. The photo is from today, 3:30 pm."));
+  it("what is beside it comes from the same photo only", () => {
+    expect(besideIt(laptop, "Laptop", all, "en").answer).toBe("Around your laptop: the pillow is to its left, and the notebook is below it in the photo.");
+    expect(besideIt(all[3], "Phone", all, "en").answer).toContain("can't see anything else");
+  });
+  it("grammar: several things on one side, and plural names", () => {
+    const more = [laptop, det("6", "headphones", 0.85, 0.4), det("7", "lamp", 0.9, 0.42)];
+    expect(besideIt(laptop, "Laptop", more, "en").answer).toBe("Around your laptop: the headphones and the lamp are to its right."); expect(besideIt(laptop, "Laptop", more.slice(0, 2), "en").answer).toContain("the headphones are to its right");
+    expect(go({ detection: more[1], name: "Headphones", others: [] })).toMatch(/^Your headphones were last seen in Bedroom\. They are on the right/);
+  });
+  it("lists every kind once", () => expect(whatIsIn([all[2], laptop, det("8", "laptop", 0, 0)], "Bedroom", "en").answer).toMatch(/^In my photos of Bedroom I can see: notebook, laptop\. The newest photo/));
+});
+it("a surface is kept only when it is clear which of the things it belongs to", () => {
+  const named = [{ name: "key", hindi: "चाबी", also: [], look: "", where: bed }], a = { label: "key", score: 0.8, box: [0.1, 0.1, 0.2, 0.2] };
+  expect(tidy([a], named)[0].area).toEqual(bed);
+  expect(tidy([a, { ...a, box: [0.6, 0.6, 0.7, 0.7] }], named).map((f) => f.area)).toEqual([null, null]);
+});

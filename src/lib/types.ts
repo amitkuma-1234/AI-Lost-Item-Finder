@@ -1,4 +1,3 @@
-import type { Step } from "./navigation";
 export type Lang = "hi" | "en" | "hinglish";
 export type LangSetting = Lang | "auto";
 export type Box = { x: number; y: number; w: number; h: number };
@@ -17,5 +16,5 @@ export type SpaceLink = { from_space: string; to_space: string; hint: string };
 export type Match = {
   detection: Detection; space: string; itemId: string | null; itemName: string | null;
   photo: { id: string; url: string | null; width: number; height: number };
-  steps: Step[]; answer: string; speech: string;
+  answer: string; speech: string;
 };

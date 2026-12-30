@@ -19,8 +19,9 @@ const AFTER = new Set("mein me main mai m andar wali wala wale में मे 
 /**
  * "office mein meri key kahan hai" names a place and a thing. Returns the places meant and the rest of the sentence.
  * A name counts only together with a word like "mein" or "in", so "car ki key" stays a car key.
+ * With `alone` the place is enough, as in "what is in the bedroom".
  */
-export function scopeOf(text: string, places: { id: string; name: string }[]): { ids: string[]; name: string; rest: string } | null {
+export function scopeOf(text: string, places: { id: string; name: string }[], alone = false): { ids: string[]; name: string; rest: string } | null {
   const said = words(text), low = said.map((w) => w.toLowerCase()), c = said.map(concept);
   const sorted = places.map((p) => ({ ...p, w: words(p.name).map(concept) })).filter((p) => p.w.length).sort((a, b) => b.w.length - a.w.length);
   for (const p of sorted) for (let i = 0; i + p.w.length <= c.length; i++) {
@@ -29,7 +30,7 @@ export function scopeOf(text: string, places: { id: string; name: string }[]): {
     const after = LINK.has(low[to]) && AFTER.has(low[to + 1]) ? 2 : AFTER.has(low[to]) ? 1 : 0, before = LINK.has(low[i - 1]) && BEFORE.has(low[i - 2]) ? 2 : BEFORE.has(low[i - 1]) ? 1 : 0;
     if (after) to += after; else if (before) from -= before; else continue;
     const rest = [...said.slice(0, from), ...said.slice(to)].join(" ");
-    if (contentWords(rest).length) return { ids: sorted.filter((x) => x.w.join(" ") === p.w.join(" ")).map((x) => x.id), name: p.name, rest };
+    if (alone || contentWords(rest).length) return { ids: sorted.filter((x) => x.w.join(" ") === p.w.join(" ")).map((x) => x.id), name: p.name, rest };
   }
   return null;
 }

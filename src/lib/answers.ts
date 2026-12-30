@@ -15,13 +15,15 @@ export function when(iso: string, lang: Lang, now = new Date(), tz = TZ): string
   return `${rel}, ${time}`;
 }
 
+/** "Headphones" and "keys" take "are", "glass" and "bus" do not. */
+export const plural = (name: string) => /[^su]s$/i.test(name.trim());
 type Said = { answer: string; speech: string };
 const both = (f: (l: Lang) => string, lang: Lang): Said => ({ answer: f(lang), speech: f(spokenLang(lang)) });
 
 export function describe(d: Detection, name: string, room: string, lang: Lang, now?: Date, side?: Phrase | null): Said {
   return both((l) => {
     const place = [phrase(side ?? null, l), phrase(d.area, l), phrase(d.spot, l)].filter(Boolean).join(", "), w = when(d.seen_at, l, now);
-    if (l === "en") return `${name} was last seen in ${room}${place && `: ${place}`}. Photo from ${w}.`;
+    if (l === "en") return `${name} ${plural(name) ? "were" : "was"} last seen in ${room}${place && `: ${place}`}. Photo from ${w}.`;
     if (l === "hi") return `${name} को आख़िरी बार ${room} में देखा गया${place && `: ${place}`}। फ़ोटो: ${w}।`;
     return `${name} last seen: ${room} mein${place && `, ${place}`}. Photo: ${w}.`;
   }, lang);
@@ -50,6 +52,7 @@ const LINES = {
   noOlder: { en: "I have no older place for it. Please take a new photo.", hi: "इसकी कोई पुरानी जगह नहीं है। एक नई फ़ोटो लीजिए।", hinglish: "Iski koi purani jagah nahi hai. Ek nayi photo lijiye." },
   older: { en: "Here is where it was seen before that.", hi: "उससे पहले इसे यहां देखा गया था।", hinglish: "Usse pehle ise yahan dekha gaya tha." },
   first: { en: "Search for something first.", hi: "पहले कोई चीज़ ढूंढिए।", hinglish: "Pehle koi cheez dhoondhiye." },
+  unseen: { en: "I can't tell that from my photos.", hi: "यह मेरी फ़ोटो से पता नहीं चलता।", hinglish: "Yeh meri photos se pata nahi chalta." },
   named: { en: "Saved. I will remember it.", hi: "सेव हो गया। याद रहेगा।", hinglish: "Save ho gaya. Yaad rahega." },
   pick: { en: "Tap the photo of the one you mean, then tell me its name.", hi: "जो आपकी है उस फ़ोटो को चुनिए, फिर नाम बताइए।", hinglish: "Jo aapki hai uski photo chuniye, phir naam bataiye." },
 } satisfies Record<string, Phrase>;
