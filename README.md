@@ -22,7 +22,7 @@ Screenshots use a drawn test photo and the test AI server.
 
 Password reset emails work in the same browser by default. To let the link open on any device, change the Supabase "Reset password" template link to `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery`. Supabase's built-in email is heavily rate-limited, so connect your own SMTP service before launch.
 
-**Without online accounts:** with Docker running, start `npx supabase start -x realtime,imgproxy,studio,postgres-meta,logflare,vector,edge-runtime,supavisor`, then `npm run local`, and open the address it prints. Data stays on your computer. Without an AI key it uses the offline detector below if you have run `npm run model`; otherwise open a photo and mark things by hand.
+**Without online accounts:** install Docker, run `npm run local` (on Windows you can double-click `start.cmd`), and open the address it prints. It starts Docker Desktop on Windows and the local database by itself. Data stays on your computer. Without an AI key it uses the offline detector below if you have run `npm run model`; otherwise open a photo and mark things by hand.
 
 ## Deploy
 
@@ -40,8 +40,10 @@ Before you open it to the public:
 
 | Variable | Meaning |
 |---|---|
-| `AI_PROVIDER` | `anthropic`, `gemini`, or `local` for the offline detector. Empty means whichever key is set. |
+| `AI_PROVIDER` | `anthropic`, `gemini`, `groq`, or `local` for the offline detector. Empty means whichever key is set, in that order. |
 | `AI_MODEL` | Empty means `claude-opus-5-6` or `gemini-3.8-flash`. |
+
+**Groq (`GROQ_API_KEY`):** its vision model names things well but puts boxes in the wrong place, so Groq says what is in a photo and the offline detector below says where. Groq also understands unusual questions, compares two similar things, and turns speech into text in browsers without their own voice service. The free plan allowed about 3 photos a minute and 100 a day when this was written. Photos are sent to Groq.
 
 **Offline detector (no key):** `npm run model` downloads [OWLv2](https://huggingface.co/Xenova/owlv2-base-patch16-ensemble) (about 160 MB, plus its packages in `detector/`), and `npm run local` starts it. Photos never leave the computer. It only looks for the list of things in `src/lib/ai/local.ts`, takes about 25 seconds per photo on a laptop, cannot tell two similar things apart, and does not run on Vercel. Use an AI key for a public launch.
 

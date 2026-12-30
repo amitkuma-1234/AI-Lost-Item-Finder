@@ -5,12 +5,13 @@ import type { Box, Phrase } from "../types";
 import type { Verdict } from "../matching";
 import { anthropicProvider } from "./anthropic";
 import { geminiProvider } from "./gemini";
+import { groqCompare, groqPick, hasGroq, nameThings } from "./groq";
 import { localDetect, localLocate } from "./local";
 import { AiError, type Img, type Provider } from "./provider";
 export { AiError, type Img } from "./provider";
 
-/** Runs without a key on this computer (see detector/server.mjs). It finds things, but cannot compare two of them or read unusual wording. */
-const isLocal = () => process.env.AI_PROVIDER === "local";
+/** Uses the detector on this computer (see detector/server.mjs). With a Groq key, Groq names what is in the photo and understands questions; without one the detector works alone. */
+const isLocal = () => ["local", "groq"].includes(process.env.AI_PROVIDER || (!process.env.ANTHROPIC_API_KEY && !process.env.GEMINI_API_KEY && hasGroq() ? "groq" : ""));
 let cached: Provider | undefined;
 function provider(): Provider {
   if (cached) return cached;
@@ -32,7 +33,7 @@ const DetectSchema = z.object({ objects: z.array(z.object({
 export type Found = Box & { label: string; label_hi: string; synonyms: string[]; appearance: string; area: Phrase | null; area_box: Box | null; spot: Phrase | null; confidence: number };
 
 export async function detect(img: Img, room: string): Promise<Found[]> {
-  if (isLocal()) return localDetect(img);
+  if (isLocal()) return localDetect(img, hasGroq() ? await nameThings(img, RULES).catch((e) => { console.error("names", e); return []; }) : []);
   const p = provider();
   const out = await p.ask(DetectSchema, `You catalogue household objects so people can find lost things. ${RULES}`, [img, `Photo of the room "${room}", ${img.width}x${img.height} pixels.
 List every separate movable object someone might look for: keys, wallets, glasses, phones, chargers, remotes, books, documents, bags, medicine, tools, clothes, bottles and similar. Small, partly hidden and cluttered objects matter most. Give each object its own entry, even when several are the same kind. Skip walls, floors, fixed furniture and people. At most 40 objects, the most losable first.
@@ -57,19 +58,18 @@ Return an empty list if there are no such objects.`], "medium");
 }
 
 export async function compare(known: Img, fresh: Img, about: string): Promise<Verdict> {
-  if (isLocal()) return { same: "unsure", confidence: 0.5 }; // the user is asked instead
-  return provider().ask(z.object({ same: z.enum(["yes", "no", "unsure"]), confidence: z.number() }),
-    `You decide whether two photos show the same physical object. ${RULES}`,
-    ["Known object:", known, "Object in a newer photo:", fresh, `The known object was described as: ${JSON.stringify(about)}. Compare shape, colour, size, logo, attachments and wear. Lighting and angle may differ. Many objects are mass produced: answer "yes" only when distinguishing features agree, "unsure" when it is the same kind but nothing sets it apart, "no" when features conflict. confidence is 0 to 1.`], "low");
+  const system = `You decide whether two photos show the same physical object. ${RULES}`, question = `The known object was described as: ${JSON.stringify(about)}. Compare shape, colour, size, logo, attachments and wear. Lighting and angle may differ. Many objects are mass produced: answer "yes" only when distinguishing features agree, "unsure" when it is the same kind but nothing sets it apart, "no" when features conflict. confidence is 0 to 1.`;
+  if (isLocal()) return hasGroq() ? groqCompare(known, fresh, system, question) : { same: "unsure", confidence: 0.5 }; // the user is asked instead
+  return provider().ask(z.object({ same: z.enum(["yes", "no", "unsure"]), confidence: z.number() }), system, ["Known object:", known, "Object in a newer photo:", fresh, question], "low");
 }
 
 /** Understands unusual wording. May only return labels that already exist. */
 export async function interpret(query: string, labels: string[]): Promise<string[]> {
-  if (isLocal()) return [];
-  const list = labels.slice(0, 300);
-  const out = await provider().ask(z.object({ matches: z.array(z.number()) }), `You map a request in Hindi, English or Hinglish to known object labels. ${RULES}`,
-    [`Request: ${JSON.stringify(query.slice(0, 300))}\nLabels:\n${list.map((l, i) => `${i}: ${l}`).join("\n")}\nReturn the numbers of labels that name the object asked for. Return an empty list if none does. Do not return merely related objects.`], "low");
-  return [...new Set(out.matches)].map((i) => list[i]).filter(Boolean);
+  if (isLocal() && !hasGroq()) return [];
+  const list = labels.slice(0, 300), system = `You map a request in Hindi, English or Hinglish to known object labels. ${RULES}`;
+  const question = `Request: ${JSON.stringify(query.slice(0, 300))}\nLabels:\n${list.map((l, i) => `${i}: ${l}`).join("\n")}\nReturn the numbers of labels that name the object asked for, also when the request only describes it. Return an empty list if none does. Do not return merely related objects.`;
+  const picked = isLocal() ? await groqPick(system, question) : (await provider().ask(z.object({ matches: z.array(z.number()) }), system, [question], "low")).matches;
+  return [...new Set(picked)].map((i) => list[i]).filter(Boolean);
 }
 
 export type Look = { item: Box | null; landmark: { box: Box; name: Phrase } | null };

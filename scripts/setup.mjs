@@ -40,8 +40,9 @@ async function checkKeys() {
     say(a.status === 200, `Supabase address and publishable key${a.status === 200 ? "" : `: ${why(a.status)}`}`); if (a.status !== 200) bad.push("NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY");
     say(b.status === 200, `Supabase secret key${b.status === 200 ? "" : `: ${why(b.status)}`}`); if (b.status !== 200) bad.push("SUPABASE_SECRET_KEY");
   }
-  const claude = get("ANTHROPIC_API_KEY"), gemini = get("GEMINI_API_KEY");
-  if (!claude && !gemini) { say(false, "AI key: empty. Add ANTHROPIC_API_KEY or GEMINI_API_KEY"); bad.push("AI"); }
+  const claude = get("ANTHROPIC_API_KEY"), gemini = get("GEMINI_API_KEY"), groq = get("GROQ_API_KEY");
+  if (!claude && !gemini) { say(false, `AI key: empty. Add ANTHROPIC_API_KEY or GEMINI_API_KEY${groq ? ". Groq alone works only on your computer, with npm run local" : ""}`); bad.push("AI"); }
+  if (groq) { const r = await call("https://api.groq.com/openai/v1/models", { authorization: `Bearer ${groq}` }); say(r.status === 200, `Groq key${r.status === 200 ? "" : `: ${why(r.status)}`}`); }
   if (claude) { const r = await call("https://api.anthropic.com/v1/models?limit=1", { "x-api-key": claude, "anthropic-version": "2023-06-01" }); say(r.status === 200, `Claude key${r.status === 200 ? "" : `: ${why(r.status)}`}`); if (r.status !== 200) bad.push("AI"); }
   if (gemini) { const r = await call("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1", { "x-goog-api-key": gemini }); say(r.status === 200, `Gemini key${r.status === 200 ? "" : `: ${why(r.status)}`}`); if (r.status !== 200) bad.push("AI"); }
   return bad;

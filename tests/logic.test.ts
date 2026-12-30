@@ -106,6 +106,11 @@ describe("offline detector results", () => {
     const { tidy } = await import("@/lib/ai/local");
     expect(tidy([raw("laptop", 0.5, [0.1, 0.1, 0.4, 0.5]), raw("keyboard", 0.4, [0.12, 0.35, 0.38, 0.48]), raw("notebook", 0.4, [0.5, 0.5, 0.8, 0.9]), raw("spiral notebook", 0.3, [0.5, 0.5, 0.6, 0.8]), raw("belt", 0.4, [0.9, 0.1, 0.95, 0.2])]).map((d) => d.label)).toEqual(["laptop", "notebook"]);
   });
+  it("trusts a second AI on what is there, but not extra faint boxes", async () => {
+    const { tidy } = await import("@/lib/ai/local"), named = [{ name: "passport cover", hindi: "पासपोर्ट कवर", also: ["passport"], look: "red leather" }, { name: "phone", hindi: "फ़ोन", also: [], look: "black" }];
+    const out = tidy([raw("passport cover", 0.15, [0.1, 0.1, 0.3, 0.3]), raw("passport cover", 0.12, [0.6, 0.6, 0.8, 0.8]), raw("smartphone", 0.3, [0.4, 0.1, 0.5, 0.3]), raw("belt", 0.3, [0.8, 0.1, 0.9, 0.2]), raw("umbrella", 0.3, [0.1, 0.7, 0.2, 0.9])], named);
+    expect(out.map((d) => d.label)).toEqual(["mobile phone", "passport cover"]); expect(out[1]).toMatchObject({ label_hi: "पासपोर्ट कवर", appearance: "red leather", confidence: 0.6 });
+  });
   it("says near only for near things", async () => {
     const { spotOf } = await import("@/lib/ai/local"), cup = { label: "cup", box: { x: 0.4, y: 0.1, w: 0.1, h: 0.1 } };
     expect(spotOf({ x: 0.4, y: 0.25, w: 0.1, h: 0.1 }, [cup])?.en).toBe("near the cup"); expect(spotOf({ x: 0.4, y: 0.7, w: 0.1, h: 0.1 }, [cup])?.en).toBe("below the cup in the photo");

@@ -2,6 +2,7 @@ import "server-only";
 import { iou, toBox } from "../boxes";
 import type { Box, Phrase } from "../types";
 import type { Found } from "./index";
+import type { Named } from "./groq";
 import { AiError, type Img } from "./provider";
 
 // A fixed list, because this model only looks for what it is told. label | Hindi | other everyday names | extra
@@ -72,9 +73,21 @@ ring|अंगूठी|anguthi
 necklace|हार|haar,chain
 potted plant|गमला|plant,gamla,paudha,पौधा
 clock|दीवार घड़ी|ghadi,घड़ी`.trim().split("\n").map((l) => { const [label, hi, more, extra] = l.split("|"); return { label, hi, more: more.split(","), ask: [label, ...(extra?.split(",") ?? [])] }; });
-const BY = new Map(THINGS.flatMap((t) => t.ask.map((a) => [a, t])));
+type Thing = (typeof THINGS)[number] & { look?: string; seen?: boolean };
+const BY = new Map<string, Thing>(THINGS.flatMap((t) => t.ask.map((a) => [a, t])));
+/** What to look for: the fixed list, plus whatever a second AI saw in this photo. */
+function wanted(named: Named[]): Map<string, Thing> {
+  const by = new Map(BY);
+  for (const n of named) {
+    const old = by.get(n.name) ?? THINGS.find((t) => t.more.includes(n.name));
+    const t: Thing = old ? { ...old, more: [...new Set([...old.more, n.name, ...n.also])] } : { label: n.name, hi: n.hindi, more: n.also, ask: [n.name] };
+    for (const a of new Set([...t.ask, n.name])) by.set(a, { ...t, look: n.look, seen: true });
+  }
+  return by;
+}
 export type Raw = { label: string; score: number; box: number[] };
-const SURE = 0.2, LOW: Record<string, number> = { book: 0.15, belt: 0.5 }; // below this it is wrong too often to show; it is always unsure about books and takes straps for belts
+const SEEN = 0.1, ALONE = 0.35; // a second AI saw it; it named other things but not this
+const SURE = 0.25, LOW: Record<string, number> = { book: 0.15, belt: 0.5 }; // below this it is wrong too often to show; it is always unsure about books and takes straps for belts
 
 async function look(img: Img, labels: string[], threshold: number): Promise<Raw[]> {
   try {
@@ -88,11 +101,11 @@ async function look(img: Img, labels: string[], threshold: number): Promise<Raw[
 const inside = (a: Box, b: Box) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y)) / (a.w * a.h);
 const mid = (b: Box) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
 /** Where a thing is compared with its nearest neighbour. Worked out from the boxes only, so nothing is made up. */
-export function spotOf(me: Box, others: { box: Box; label: string }[]): Phrase | null {
+export function spotOf(me: Box, others: { box: Box; label: string; hi?: string }[]): Phrase | null {
   const a = mid(me);
   const near = others.map((o) => { const c = mid(o.box); return { ...o, dx: a.x - c.x, dy: a.y - c.y }; }).sort((p, q) => Math.hypot(p.dx, p.dy) - Math.hypot(q.dx, q.dy))[0];
   if (!near) return null;
-  const hi = BY.get(near.label)?.hi ?? near.label;
+  const hi = near.hi || BY.get(near.label)?.hi || near.label;
   if (Math.abs(near.dx) < Math.abs(near.dy)) {
     if (Math.hypot(near.dx, near.dy) > 0.3) return near.dy > 0 ? { en: `below the ${near.label} in the photo`, hi: `फ़ोटो में ${hi} से नीचे`, hinglish: `photo mein ${near.label} se neeche` } : { en: `above the ${near.label} in the photo`, hi: `फ़ोटो में ${hi} से ऊपर`, hinglish: `photo mein ${near.label} se upar` };
     return { en: `near the ${near.label}`, hi: `${hi} के पास`, hinglish: `${near.label} ke paas` };
@@ -101,21 +114,28 @@ export function spotOf(me: Box, others: { box: Box; label: string }[]): Phrase |
 }
 
 /** One entry per object: of several names for the same spot, the likeliest stays. */
-export function tidy(raw: Raw[]): Found[] {
-  const kept: { label: string; score: number; box: Box }[] = [];
-  for (const r of [...raw].sort((a, b) => b.score - a.score)) {
-    const box = toBox(r.box[0], r.box[1], r.box[2], r.box[3], 1, 1), label = BY.get(r.label)?.label;
-    if (!box || !label || r.score < (LOW[label] ?? SURE) || kept.some((k) => iou(k.box, box) > 0.5 || ((k.label === label || (k.label === "laptop" && label === "keyboard")) && inside(box, k.box) > 0.7))) continue;
-    kept.push({ label, score: r.score, box });
+export function tidy(raw: Raw[], named: Named[] = []): Found[] {
+  const by = wanted(named), kept: { label: string; score: number; box: Box; t: Thing }[] = [];
+  const rank = (r: Raw) => r.score + (by.get(r.label)?.seen ? 0.3 : 0);
+  for (const r of [...raw].sort((a, b) => rank(b) - rank(a))) {
+    const box = toBox(r.box[0], r.box[1], r.box[2], r.box[3], 1, 1), t = by.get(r.label);
+    if (!box || !t) continue;
+    const label = t.label, least = t.seen ? SEEN : named.length ? ALONE : LOW[label] ?? SURE;
+    if (r.score < least || kept.some((k) => iou(k.box, box) > 0.5 || ((k.label === label || (k.label === "laptop" && label === "keyboard")) && inside(box, k.box) > 0.7))) continue;
+    // The best box of a kind may be faint. More of the same kind have to be about as clear, or they are nearly always mistakes.
+    const best = kept.find((k) => k.label === label);
+    if (best && r.score < Math.max(SURE, best.score * 0.6)) continue;
+    kept.push({ label, score: r.score, box, t });
   }
-  return kept.slice(0, 40).map((k) => {
-    const t = BY.get(k.label)!;
+  return kept.slice(0, 40).map((k) => ({
+    ...k.box, label: k.label, label_hi: k.t.hi, synonyms: k.t.more.slice(0, 10), appearance: k.t.look ?? "", area: null, area_box: null,
     // Two of the same kind side by side do not help to tell them apart, so only other kinds are landmarks.
-    return { ...k.box, label: k.label, label_hi: t.hi, synonyms: t.more, appearance: "", area: null, area_box: null, spot: spotOf(k.box, kept.filter((o) => o.label !== k.label)), confidence: Math.min(1, k.score) };
-  });
+    spot: spotOf(k.box, kept.filter((o) => o.label !== k.label).map((o) => ({ box: o.box, label: o.label, hi: o.t.hi }))),
+    confidence: Math.min(1, k.t.seen ? Math.max(k.score, 0.6) : k.score), // two AIs agree
+  }));
 }
 
-export const localDetect = async (img: Img) => tidy(await look(img, [...BY.keys()], Math.min(SURE, ...Object.values(LOW))));
+export const localDetect = async (img: Img, named: Named[] = []) => tidy(await look(img, [...wanted(named).keys()], named.length ? SEEN : Math.min(SURE, ...Object.values(LOW))), named);
 export async function localLocate(img: Img, label: string): Promise<Box | null> {
   const best = (await look(img, BY.get(label.toLowerCase())?.ask ?? [label.toLowerCase()], SURE)).sort((a, b) => b.score - a.score)[0];
   return best ? toBox(best.box[0], best.box[1], best.box[2], best.box[3], 1, 1) : null;
