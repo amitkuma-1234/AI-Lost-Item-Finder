@@ -106,13 +106,14 @@ describe("offline detector results", () => {
     const { tidy } = await import("@/lib/ai/local");
     expect(tidy([raw("laptop", 0.5, [0.1, 0.1, 0.4, 0.5]), raw("keyboard", 0.4, [0.12, 0.35, 0.38, 0.48]), raw("notebook", 0.4, [0.5, 0.5, 0.8, 0.9]), raw("spiral notebook", 0.3, [0.5, 0.5, 0.6, 0.8]), raw("belt", 0.4, [0.9, 0.1, 0.95, 0.2])]).map((d) => d.label)).toEqual(["laptop", "notebook"]);
   });
-  it("asks Florence-2 only about things that were seen but not clearly placed", async () => {
-    const { placed, tidy, unsure } = await import("@/lib/ai/local"), thing = (name: string) => ({ name, hindi: name, also: [], look: "" }), named = ["phone", "passport", "wallet", "stapler"].map(thing);
-    const faint = [raw("smartphone", 0.8, [0.1, 0.1, 0.3, 0.3]), raw("passport", 0.15, [0.8, 0.8, 0.9, 0.9]), raw("wallet", 0.12, [0.8, 0.1, 0.9, 0.2])];
-    expect(unsure(faint, named)).toEqual(["passport", "wallet"]); // no trace of a stapler, so nobody is asked to point at one
-    // The passport moves to its better box. The wallet landed on the phone, so its faint box stays. The stapler covers the whole photo, so it is not shown.
-    const out = tidy(placed(faint, [{ label: "passport", box: [0.5, 0.5, 0.7, 0.7] }, { label: "wallet", box: [0.1, 0.1, 0.31, 0.31] }, { label: "stapler", box: [0, 0, 1, 1] }]), named);
-    expect(out.map((d) => [d.label, Math.round(d.x * 10)])).toEqual([["mobile phone", 1], ["passport", 5], ["wallet", 8]]);
+  it("lets Florence-2 place what was seen but not clearly found", async () => {
+    const { placed, tidy, unsure } = await import("@/lib/ai/local"), thing = (name: string) => ({ name, hindi: name, also: [], look: "" }), named = ["glasses", "phone", "keys", "wallet", "stapler"].map(thing);
+    // The phone's best box is on the glasses, so it does not count. Nobody saw a trace of a stapler, so nobody is asked to point at one.
+    const first = [raw("glasses", 0.8, [0.5, 0.5, 0.8, 0.8]), raw("phone", 0.5, [0.5, 0.5, 0.79, 0.8]), raw("phone", 0.15, [0.1, 0.1, 0.2, 0.3]), raw("keys", 0.2, [0.6, 0.6, 0.7, 0.7]), raw("wallet", 0.3, [0.8, 0.1, 0.9, 0.2])];
+    const ask = unsure(first, named); expect(ask).toEqual(["phone", "keys", "wallet"]);
+    // The keys lie on the glasses. The two models disagree about the wallet, so it is not shown at all.
+    const boxes = [{ label: "phone", box: [0.1, 0.1, 0.2, 0.31] }, { label: "keys", box: [0.5, 0.5, 0.78, 0.8] }, { label: "wallet", box: [0.1, 0.7, 0.2, 0.8] }];
+    expect(tidy(placed(first, boxes, named), named).map((d) => [d.label, Math.round(d.x * 10)])).toEqual([["eyeglasses", 5], ["mobile phone", 1], ["key", 5]]);
   });
   it("trusts a second AI on what is there, but not extra faint boxes", async () => {
     const { tidy } = await import("@/lib/ai/local"), named = [{ name: "passport cover", hindi: "पासपोर्ट कवर", also: ["passport"], look: "red leather" }, { name: "phone", hindi: "फ़ोन", also: [], look: "black" }];

@@ -87,6 +87,7 @@ function wanted(named: Named[]): Map<string, Thing> {
 }
 export type Raw = { label: string; score: number; box: number[]; placed?: boolean };
 const SEEN = 0.1, ALONE = 0.35; // a second AI saw it; it named other things but not this
+const CLEAR = 0.4; // below this the first model sometimes pointed at the wrong thing, such as a packet for a phone
 const SURE = 0.25, LOW: Record<string, number> = { book: 0.15, belt: 0.5 }; // below this it is wrong too often to show; it is always unsure about books and takes straps for belts
 
 async function ask<T>(img: Img, what: object): Promise<T[]> {
@@ -98,17 +99,6 @@ async function ask<T>(img: Img, what: object): Promise<T[]> {
 }
 
 const look = (img: Img, labels: string[], threshold: number) => ask<Raw>(img, { labels, threshold });
-
-const CLEAR = 0.4; // below this the first model sometimes pointed at the wrong thing, such as a packet for a phone
-/** Things the second AI saw and the first model found only faintly. Without any trace the name may be a mistake, and Florence-2 would point at something else. */
-export function unsure(raw: Raw[], named: Named[]): string[] {
-  const by = wanted(named), best = (name: string) => Math.max(0, ...raw.filter((r) => by.get(r.label)?.label === by.get(name)!.label).map((r) => r.score));
-  return named.map((n) => n.name).filter((n) => best(n) >= SEEN && best(n) < CLEAR).slice(0, 8);
-}
-/** Puts Florence-2's boxes ahead of the faint ones. If one lands on something already found, tidy() drops it and the faint box counts again. */
-export function placed(raw: Raw[], boxes: Omit<Raw, "score">[]): Raw[] {
-  return [...raw, ...boxes.filter(({ box: b }) => (b[2] - b[0]) * (b[3] - b[1]) < 0.7).map((b) => ({ ...b, score: CLEAR, placed: true }))];
-}
 
 /** Share of a that lies inside b. */
 const inside = (a: Box, b: Box) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y)) / (a.w * a.h);
@@ -126,21 +116,25 @@ export function spotOf(me: Box, others: { box: Box; label: string; hi?: string }
   return near.dx < 0 ? { en: `left of the ${near.label}`, hi: `${hi} के बाईं तरफ़`, hinglish: `${near.label} ke left mein` } : { en: `right of the ${near.label}`, hi: `${hi} के दाईं तरफ़`, hinglish: `${near.label} ke right mein` };
 }
 
-/** One entry per object: of several names for the same spot, the likeliest stays. Two things that Florence-2 placed may lie on each other, like a passport on a ticket. */
-export function tidy(raw: Raw[], named: Named[] = []): Found[] {
-  const by = wanted(named), kept: { label: string; score: number; box: Box; t: Thing; placed?: boolean }[] = [];
+/** One entry per object: of several names for the same spot, the likeliest stays. What Florence-2 placed may lie on something else, like keys on glasses. */
+function choose(raw: Raw[], by: Map<string, Thing>, named: Named[]) {
+  const kept: { label: string; score: number; box: Box; t: Thing; placed?: boolean }[] = [];
   const rank = (r: Raw) => r.score + (by.get(r.label)?.seen ? 0.3 : 0);
   for (const r of [...raw].sort((a, b) => rank(b) - rank(a))) {
     const box = toBox(r.box[0], r.box[1], r.box[2], r.box[3], 1, 1), t = by.get(r.label);
     if (!box || !t) continue;
     const label = t.label, least = t.seen ? SEEN : named.length ? ALONE : LOW[label] ?? SURE;
-    if (r.score < least || kept.some((k) => (iou(k.box, box) > 0.5 && !(k.placed && r.placed && k.label !== label)) || ((k.label === label || (k.label === "laptop" && label === "keyboard")) && inside(box, k.box) > 0.7))) continue;
+    if (r.score < least || kept.some((k) => (iou(k.box, box) > 0.5 && !(r.placed && k.label !== label)) || ((k.label === label || (k.label === "laptop" && label === "keyboard")) && inside(box, k.box) > 0.7))) continue;
     // The best box of a kind may be faint. More of the same kind have to be about as clear, or they are nearly always mistakes.
     const best = kept.find((k) => k.label === label);
     if (best && r.score < Math.max(SURE, best.score * 0.6)) continue;
     kept.push({ label, score: r.score, box, t, placed: r.placed });
   }
-  return kept.slice(0, 40).map((k) => ({
+  return kept.slice(0, 40);
+}
+export function tidy(raw: Raw[], named: Named[] = []): Found[] {
+  const kept = choose(raw, wanted(named), named);
+  return kept.map((k) => ({
     ...k.box, label: k.label, label_hi: k.t.hi, synonyms: k.t.more.slice(0, 10), appearance: k.t.look ?? "", area: null, area_box: null,
     // Two of the same kind side by side do not help to tell them apart, so only other kinds are landmarks.
     spot: spotOf(k.box, kept.filter((o) => o.label !== k.label).map((o) => ({ box: o.box, label: o.label, hi: o.t.hi }))),
@@ -148,11 +142,24 @@ export function tidy(raw: Raw[], named: Named[] = []): Found[] {
   }));
 }
 
+/** Things the second AI saw and the first model found only faintly. Without any trace the name may be a mistake, and Florence-2 would point at something else. */
+export function unsure(raw: Raw[], named: Named[]): string[] {
+  const by = wanted(named), kept = choose(raw, by, named), of = (n: string) => by.get(n)!.label;
+  return named.map((n) => n.name).filter((n) => raw.some((r) => by.get(r.label)?.label === of(n)) && !kept.some((k) => k.label === of(n) && k.score >= CLEAR)).slice(0, 8);
+}
+/** Joins Florence-2's boxes with the first model's. If both point at different places, nobody knows, so the thing is left out rather than shown in a wrong place. */
+export function placed(raw: Raw[], boxes: Omit<Raw, "score">[], named: Named[]): Raw[] {
+  const by = wanted(named), of = (r: { label: string }) => by.get(r.label)?.label, as = ({ box: b }: { box: number[] }): Box => ({ x: b[0], y: b[1], w: b[2] - b[0], h: b[3] - b[1] });
+  const agreed = boxes.filter((b) => { const f = as(b); return f.w * f.h < 0.7 && raw.some((r) => of(r) === of(b) && (iou(as(r), f) > 0.3 || inside(as(r), f) > 0.7)); });
+  const lost = new Set(boxes.filter((b) => !agreed.includes(b)).map(of)); agreed.forEach((b) => lost.delete(of(b)));
+  return [...raw.filter((r) => !lost.has(of(r))), ...agreed.map((b) => ({ ...b, score: CLEAR, placed: true }))];
+}
+
 export async function localDetect(img: Img, named: Named[] = []): Promise<Found[]> {
   const raw = await look(img, [...wanted(named).keys()], named.length ? SEEN : Math.min(SURE, ...Object.values(LOW))), names = unsure(raw, named);
   // Florence-2 is an extra: without it, or if it fails, the first model's boxes stay.
   const boxes = names.length ? await ask<Omit<Raw, "score">>(img, { names }).catch(() => []) : [];
-  return tidy(placed(raw, boxes), named);
+  return tidy(placed(raw, boxes, named), named);
 }
 export async function localLocate(img: Img, label: string): Promise<Box | null> {
   const best = (await look(img, BY.get(label.toLowerCase())?.ask ?? [label.toLowerCase()], SURE)).sort((a, b) => b.score - a.score)[0];
