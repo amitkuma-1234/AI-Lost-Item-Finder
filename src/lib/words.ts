@@ -77,10 +77,11 @@ export function contentWords(text: string): string[] {
 }
 
 const HINGLISH = /\b(hai|hain|kahan|kaha|kidhar|mera|meri|mere|mein|nahi|dikhao|batao|dhoondo|dhundo|yeh|woh|aage|phir|gaya|gayi|karo|chalo|rakha|rakhi|thi|wala|wali)\b/i;
-export function detectLang(text: string, setting: LangSetting = "auto", previous: Lang = "hinglish"): Lang {
+/** Hindi script is answered in Hindi. English and Hinglish are both answered in English, unless the user chose a language. */
+export function detectLang(text: string, setting: LangSetting = "auto", previous: Lang = "en"): Lang {
   if (setting !== "auto") return setting;
   if (/[ऀ-ॿ]/.test(text)) return "hi";
-  if (HINGLISH.test(text)) return "hinglish";
+  if (HINGLISH.test(text)) return "en"; // also when it is a short reply
   return words(text).length >= 3 ? "en" : previous;
 }
 

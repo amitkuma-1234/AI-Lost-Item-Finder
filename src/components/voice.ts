@@ -67,15 +67,16 @@ export function useVoice(setting: LangSetting, onText: (text: string) => void) {
     r.onend = () => { opened(); if (rec.current !== r) return; rec.current = null; cleanup.current(); cleanup.current = () => {}; level(0); setListening(false); setInterim(""); if (final.trim()) latest.current(final.trim()); };
     try { r.start(); setListening(true); setOpening(true); if (Engine !== Recorder) void meter(); } catch { opened(); rec.current = null; setError("Voice did not start. Please try again."); }
   }, [setting, meter]);
+  useEffect(() => { if (typeof speechSynthesis !== "undefined") speechSynthesis.getVoices(); }, []); // Chrome loads its voices only once asked
   useEffect(() => () => { const r = rec.current; rec.current = null; r?.onend?.(); r?.abort(); cleanup.current(); if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel(); }, []);
   return { supported, listening, opening, interim, error, orb, start, stop };
 }
 
-/** Reads text aloud. Hinglish arrives as Devanagari because Hindi voices need it. */
-export function speak(text: string, lang: Lang) {
-  if (!text || typeof speechSynthesis === "undefined") return;
+/** Reads text aloud, and says when it has ended. False when this browser cannot speak. Hinglish arrives as Devanagari because Hindi voices need it. */
+export function speak(text: string, lang: Lang, onEnd?: () => void): boolean {
+  if (!text || typeof speechSynthesis === "undefined") return false;
   speechSynthesis.cancel();
   const code = lang === "en" ? "en-IN" : "hi-IN", u = new SpeechSynthesisUtterance(text), voices = speechSynthesis.getVoices();
-  u.lang = code; u.voice = voices.find((v) => v.lang.replace("_", "-") === code) ?? voices.find((v) => v.lang.startsWith(code.slice(0, 2))) ?? null; u.rate = 0.96;
-  speechSynthesis.speak(u);
+  u.lang = code; u.voice = voices.find((v) => v.lang.replace("_", "-") === code) ?? voices.find((v) => v.lang.startsWith(code.slice(0, 2))) ?? null; u.rate = 0.96; if (onEnd) u.onend = onEnd;
+  speechSynthesis.speak(u); return voices.length > 0;
 }

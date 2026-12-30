@@ -28,7 +28,7 @@ it("the container is said only when there are several", () => {
 it("the side of the room chosen by the user is part of the answer and the guidance", () => {
   const d = det("1", "p", "s", "2026-01-01T00:00:00Z");
   expect(tell(d, "Key", "Kitchen", "hinglish", undefined, SIDE.left).answer).toContain("Kitchen mein, left side."); expect(tell(d, "Key", "Kitchen", "hi", undefined, SIDE.up).answer).toContain("ऊपर की तरफ़"); expect(tell(d, "Key", "Kitchen", "en", undefined, SIDE.front).answer).toMatch(/seen in Kitchen\. Photo/);
-  expect(buildSteps({ detection: d, name: "Key", room: "Kitchen", lang: "en", side: SIDE.right })[1].text).toBe("Look here: right side.");
+  expect(buildSteps({ detection: d, name: "Key", room: "Kitchen", lang: "en", side: SIDE.right })[1].text).toContain("This photo shows the right side of the room. Stand where");
 });
 it("of several photos from one visit the clearest wins, but a later visit always wins", () => {
   const scan = [det("small", "p2", "s", "2026-01-01T10:01:00Z", { w: 0.05, h: 0.05 }), det("big", "p1", "s", "2026-01-01T10:00:00Z", { w: 0.3, h: 0.3 })];

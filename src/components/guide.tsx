@@ -1,36 +1,92 @@
 "use client";
-/* eslint-disable @next/next/no-img-element */
+/* eslint-disable @next/next/no-img-element -- signed, private, short-lived URLs must not go through a shared image cache */
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import type { Step } from "@/lib/navigation";
-import type { Lang, LangSetting } from "@/lib/types";
+import type { Box, Lang, LangSetting } from "@/lib/types";
 import { parseIntent } from "@/lib/words";
-import { BoxedPhoto } from "./boxed-photo";
 import { Icon } from "./icons";
+import { Rings } from "./rings";
 import { speak, useVoice } from "./voice";
 
 type Photo = { url: string | null; width: number; height: number };
-export function Guide({ id, title, seen, steps, photo, lang, setting, rooms, from, older }: { id: string; title: string; seen: string; steps: Step[]; photo: Photo; lang: Lang; setting: LangSetting; rooms: { id: string; name: string }[]; from: string | null; older: { id: string; text: string }[] }) {
-  const router = useRouter(), [i, setI] = useState(0), [mode, setMode] = useState<"guide" | "found" | "missing">("guide"), step = steps[Math.min(i, steps.length - 1)], last = i >= steps.length - 1;
-  useEffect(() => { if (mode === "guide") speak(step.speech, lang); }, [step, lang, mode]);
-  const found = useCallback(() => { setMode("found"); navigator.vibrate?.([40, 60, 90]); speak(lang === "en" ? "Great! Glad you found it." : "बहुत बढ़िया! आपकी चीज़ मिल गई।", lang); }, [lang]);
-  const [heard, setHeard] = useState("");
-  const { orb, supported, listening, opening, interim, error: micError, start, stop } = useVoice(setting, (t) => {
-    const x = parseIntent(t).type; setHeard("");
-    if (x === "next") { if (!last) setI(i + 1); } else if (x === "repeat") speak(step.speech, lang); else if (x === "found") found(); else if (x === "not_there") setMode("missing"); else setHeard(`I heard “${t}”. Say aage, phir se or mil gaya.`);
+const SAY = {
+  en: { next: "Next", back: "Previous step", again: "Say again", replay: "Play again", found: "Found it", missing: "Not there", live: "Live look", place: "Place", seen: "Last seen", sure: "AI is sure", talk: "Say it", great: "Great! Glad you found it.", greatTitle: "Found it!", put: "Put it in a new place? Take a photo there so Blifark knows.", done: "Done", photo: "Take a photo", note: "Left and right are as seen in the photo.", heard: "Say next, again or found it.", listening: "Listening…", broken: "This photo could not be loaded. Refresh to try again.", close: "Close" },
+  hi: { next: "आगे", back: "पिछला कदम", again: "फिर से बोलो", replay: "फिर से दिखाओ", found: "मिल गया", missing: "वहां नहीं है", live: "लाइव कैमरा", place: "जगह", seen: "आख़िरी बार", sure: "AI को भरोसा", talk: "बोलिए", great: "बहुत बढ़िया! आपकी चीज़ मिल गई।", greatTitle: "मिल गया!", put: "नई जगह रख रहे हैं? वहां की एक फ़ोटो ले लीजिए।", done: "ठीक है", photo: "फ़ोटो लीजिए", note: "बाएं और दाएं वैसे हैं जैसे फ़ोटो में दिखते हैं।", heard: "आगे, फिर से या मिल गया बोलिए।", listening: "सुन रहा हूं…", broken: "यह फ़ोटो नहीं खुली। पेज दोबारा खोलिए।", close: "बंद करें" },
+  hinglish: { next: "Aage", back: "Pichhla step", again: "Phir se", replay: "Phir se dikhao", found: "Mil gaya", missing: "Wahan nahi hai", live: "Live look", place: "Jagah", seen: "Aakhri baar", sure: "AI ko bharosa", talk: "Boliye", great: "Bahut badhiya! Aapki cheez mil gayi.", greatTitle: "Mil gaya!", put: "Nayi jagah rakh rahe hain? Wahan ki ek photo le lijiye.", done: "Theek hai", photo: "Photo lijiye", note: "Left aur right waise hain jaise photo mein dikhte hain.", heard: "Aage, phir se ya mil gaya boliye.", listening: "Sun raha hoon…", broken: "Yeh photo nahi khuli. Page dobara kholiye.", close: "Band karein" },
+} satisfies Record<Lang, Record<string, string>>;
+
+export type GuideProps = { id: string; title: string; place: string; seen: string; sure: number | null; steps: Step[]; photo: Photo; lang: Lang; setting: LangSetting; rooms?: { id: string; name: string }[]; from?: string | null; older?: { id: string; text: string }[];
+  /** Set when the guide lies over the search page instead of being a page itself. */
+  onClose?: () => void; onMissing?: () => void };
+
+/** Shows and says where a thing is, step by step. It plays by itself, except on the way through other rooms, which takes as long as the user walks. */
+export function Guide({ id, title, place, seen, sure, steps, photo, lang, setting, rooms = [], from = null, older = [], onClose, onMissing }: GuideProps) {
+  const router = useRouter(), t = SAY[lang], [i, setI] = useState(0), [auto, setAuto] = useState(true), [round, setRound] = useState(0), [mode, setMode] = useState<"guide" | "found" | "missing">("guide"), [heard, setHeard] = useState("");
+  const step = steps[Math.min(i, steps.length - 1)], last = i >= steps.length - 1;
+  const found = useCallback(() => { setMode("found"); navigator.vibrate?.([40, 60, 90]); speak(SAY[lang === "en" ? "en" : "hi"].great, lang); }, [lang]);
+  const missing = () => { speechSynthesis?.cancel(); if (onMissing) onMissing(); else setMode("missing"); };
+  const go = (n: number) => { setAuto(false); setI(n); };
+  const { orb, supported, listening, opening, interim, error: micError, start, stop } = useVoice(setting, (said) => {
+    const x = parseIntent(said).type; setHeard("");
+    if (x === "next") { if (!last) go(i + 1); } else if (x === "repeat") setRound((r) => r + 1); else if (x === "found") found(); else if (x === "not_there") missing(); else setHeard(`“${said}”. ${t.heard}`);
   });
-  if (mode === "found") return <div className="grid min-h-[80dvh] content-center justify-items-center gap-6 text-center"><img src="/brand/loading.svg" alt="" width={190} height={190} /><h1 className="text-4xl">Mil gaya!</h1><p className="text-soft">Put it in a new place? Take a photo there so Blifark knows.</p><div className="flex gap-2"><Link className="btn btn-main" href="/home">Done</Link><Link className="btn" href="/spaces">Take a photo</Link></div></div>;
-  if (mode === "missing") return <div className="grid gap-4"><h1>Not there? Let’s try elsewhere</h1>{older.length ? <><p className="text-soft">It was also seen here before:</p><ul className="grid gap-2">{older.map((o) => <li key={o.id}><Link className="card block" href={`/guide/${o.id}?lang=${lang}`}>{o.text}</Link></li>)}</ul></> : <p className="text-soft">There is no older place for it. A new photo of the room will help.</p>}
-    <Link className="btn btn-main" href="/spaces"><Icon name="camera" />Take a new photo</Link><Link className="btn" href={`/live/${id}?lang=${lang}`}>Look around with the camera</Link><button className="btn" onClick={() => setMode("guide")}>Back to the steps</button></div>;
-  return <div className="grid gap-4"><div className="flex items-center gap-2"><Link href="/home" aria-label="Close" className="-ml-2 grid size-11 place-items-center"><Icon name="back" /></Link><div><h1 className="capitalize">{title}</h1><p className="text-[15px] text-soft">Last seen {seen}</p></div></div>
-    {i === 0 && rooms.length > 0 && <label className="flex items-center gap-3">I am in<select className="field" value={from ?? ""} onChange={(e) => router.replace(`/guide/${id}?lang=${lang}${e.target.value ? `&from=${e.target.value}` : ""}`)}><option value="">Not sure</option>{rooms.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label>}
-    <ol className="flex gap-1.5" aria-label={`Step ${i + 1} of ${steps.length}`}>{steps.map((_, n) => <li key={n} className={`h-1.5 flex-1 rounded-full ${n <= i ? "bg-cyan" : "bg-line"}`} />)}</ol>
-    {step.kind === "path" ? <div className="card grid aspect-[4/3] place-items-center p-8 text-cyan"><svg viewBox="0 0 24 24" width="120" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 21V4M5 11l7-7 7 7" /></svg></div>
-      : <BoxedPhoto key={i} {...photo} box={step.box} alt={step.text} />}
-    <p aria-live="polite" data-testid="step" className="card text-xl">{step.text}</p>{step.kind === "spot" && <p className="text-[15px] text-soft">Left and right are as seen in the photo.</p>}
-    {(heard || micError) && <p role="alert" className="text-soft">{heard || micError}</p>}
-    <div className="grid grid-cols-2 gap-2">{last ? <button className="btn btn-main" onClick={found}>Mil gaya</button> : <button className="btn btn-main" onClick={() => setI(i + 1)}>Aage</button>}<button className="btn" onClick={() => speak(step.speech, lang)}>Phir se</button>
-      <button className="btn" onClick={() => setMode("missing")}>Not there</button><Link className="btn" href={`/live/${id}?lang=${lang}`}>Live look</Link>{i > 0 && <button className="btn" onClick={() => setI(i - 1)}>Previous step</button>}
-      {supported && <button ref={orb} className={`btn ${i > 0 ? "" : "col-span-2"}`} onClick={listening ? stop : start}><Icon name={listening ? "stop" : "mic"} />{listening ? interim || (opening ? "Starting…" : "Listening…") : "Say it"}</button>}</div></div>;
+  useEffect(() => {
+    if (mode !== "guide" || listening) return;
+    let off = false, timer = 0;
+    const next = (ms: number) => { if (off || !auto || last || step.kind === "path") return; clearTimeout(timer); timer = window.setTimeout(() => setI((n) => n + 1), ms); };
+    // The next step waits for the voice. Browsers without one get the time it takes to read.
+    const spoken = speak(step.speech, lang, () => next(700)); next(spoken ? 2500 + step.text.length * 130 : 1500 + step.text.length * 45);
+    if (step.kind === "spot") navigator.vibrate?.(35);
+    return () => { off = true; clearTimeout(timer); };
+  }, [step, lang, mode, auto, last, round, listening]);
+  useEffect(() => () => { if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel(); }, []);
+
+  const shut = onClose ? <button type="button" aria-label={t.close} onClick={onClose} className="grid size-11 flex-none cursor-pointer place-items-center"><Icon name="back" /></button> : <Link href="/home" aria-label={t.close} className="grid size-11 flex-none place-items-center"><Icon name="back" /></Link>;
+  return <div className="hud" lang={lang === "hi" ? "hi" : undefined}><div className="mx-auto flex min-h-full w-full max-w-5xl flex-col gap-4 px-4 pt-[max(12px,env(safe-area-inset-top))] pb-[max(20px,env(safe-area-inset-bottom))]">
+    {mode === "found" ? <div className="grid flex-1 content-center justify-items-center gap-6 text-center"><div className="relative grid size-48 place-items-center"><Rings className="absolute inset-0" /><img src="/brand/loading.svg" alt="" width={104} height={104} /></div><h1 className="text-4xl">{t.greatTitle}</h1><p className="text-soft">{t.put}</p><div className="flex gap-2">{onClose ? <button className="btn btn-main" onClick={onClose}>{t.done}</button> : <Link className="btn btn-main" href="/home">{t.done}</Link>}<Link className="btn" href="/spaces">{t.photo}</Link></div></div>
+    : mode === "missing" ? <div className="mx-auto grid w-full max-w-xl flex-1 content-center gap-4"><h1>Not there? Let’s try elsewhere</h1>{older.length ? <><p className="text-soft">It was also seen here before:</p><ul className="grid gap-2">{older.map((o) => <li key={o.id}><Link className="card block" href={`/guide/${o.id}?lang=${lang}`}>{o.text}</Link></li>)}</ul></> : <p className="text-soft">There is no older place for it. A new photo of the room will help.</p>}
+      <Link className="btn btn-main" href="/spaces"><Icon name="camera" />Take a new photo</Link><Link className="btn" href={`/live/${id}?lang=${lang}`}>Look around with the camera</Link><button className="btn" onClick={() => setMode("guide")}>Back to the steps</button></div>
+    : <>
+      <div className="flex items-center gap-2"><div className="-ml-2">{shut}</div><h1 className="min-w-0 flex-1 break-words capitalize">{title}</h1><div className="relative size-12 flex-none"><Rings className="absolute inset-0" /><span className="hud-core" /></div></div>
+      {rooms.length > 0 && <label className="flex items-center gap-3">I am in<select className="field" value={from ?? ""} onChange={(e) => router.replace(`/guide/${id}?lang=${lang}${e.target.value ? `&from=${e.target.value}` : ""}`)}><option value="">Not sure</option>{rooms.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label>}
+      <Stage key={round} photo={photo} step={step} title={title} place={place} broken={t.broken} />
+      <ol className="mx-auto flex w-full max-w-xl gap-1.5" aria-label={`${i + 1} / ${steps.length}`}>{steps.map((_, n) => <li key={n} className={`h-1 flex-1 rounded-full ${n <= i ? "bg-cyan" : "bg-line"}`} />)}</ol>
+      <p key={`${i}-${round}`} aria-live="polite" data-testid="step" className="mx-auto min-h-[3em] max-w-2xl text-center text-xl text-balance">{step.text.split(" ").map((w, n) => <span key={n}><span className="word" style={{ animationDelay: `${n * 70}ms` }}>{w}</span> </span>)}</p>
+      {(heard || micError) && <p role="alert" className="text-center text-soft">{heard || micError}</p>}
+      <div className="mx-auto grid w-full max-w-xl items-center gap-4 md:max-w-4xl md:grid-cols-2 md:gap-8"><div className="flex items-center gap-4"><Lens photo={photo} box={steps[steps.length - 1].box!} shown={step.kind === "spot"} />
+        <dl className="grid min-w-0 flex-1 grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[15px]"><dt className="text-soft">{t.place}</dt><dd className="break-words">{place}</dd><dt className="text-soft">{t.seen}</dt><dd>{seen}</dd>{sure !== null && <><dt className="text-soft">{t.sure}</dt><dd>{Math.round(sure * 100)}%</dd></>}</dl></div>
+      <div className="grid grid-cols-2 gap-2">{last ? <button className="btn btn-main" onClick={found}>{t.found}</button> : <button className="btn btn-main" onClick={() => go(i + 1)}>{t.next}</button>}
+        {last ? <button className="btn" onClick={() => { setI(0); setAuto(true); setRound((r) => r + 1); }}>{t.replay}</button> : <button className="btn" onClick={() => setRound((r) => r + 1)}>{t.again}</button>}
+        <button className="btn" onClick={missing}>{t.missing}</button><Link className="btn" href={`/live/${id}?lang=${lang}`}>{t.live}</Link>{i > 0 && <button className="btn" onClick={() => go(i - 1)}>{t.back}</button>}
+        {supported && <button ref={orb} className={`btn ${i > 0 ? "" : "col-span-2"}`} onClick={listening ? stop : start}><Icon name={listening ? "stop" : "mic"} />{listening ? interim || (opening ? "…" : t.listening) : t.talk}</button>}</div></div>
+      <p className="text-center text-[15px] text-soft">{t.note}</p></>}
+  </div></div>;
+}
+
+const mid = (b: Box) => ({ x: (b.x + b.w / 2) * 100, y: (b.y + b.h / 2) * 100 });
+/** The photo with a round cursor: it searches the whole view, moves to the right side, then locks onto the thing and links it with what lies around it. */
+function Stage({ photo, step, title, place, broken }: { photo: Photo; step: Step; title: string; place: string; broken: string }) {
+  const [state, setState] = useState<"loading" | "ready" | "error">("loading"), ratio = photo.width / photo.height, box = step.box, wide = Math.max(1, 1 / ratio);
+  if (step.kind === "path") return <div className="relative mx-auto grid aspect-square w-full max-w-[min(100%,44dvh)] place-items-center text-cyan"><Rings className="absolute inset-0" /><svg viewBox="0 0 24 24" width="38%" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 21V4M5 11l7-7 7 7" /></svg></div>;
+  if (!photo.url || state === "error") return <div className="mx-auto grid aspect-[4/3] w-full max-w-xl place-items-center rounded-2xl border border-line p-6 text-center text-soft">{broken}</div>;
+  const at = box ? mid(box) : { x: 50, y: 50 }, reach = box ? Math.max(box.w, box.h / ratio) : 0, spot = step.kind === "spot";
+  const size = 100 * (spot ? Math.max(0.15 * wide, reach * 1.55) : box ? Math.max(0.34 * wide, reach * 1.9) : Math.min(1, 1 / ratio) * 0.92); // share of the photo's width
+  const round = { left: `${at.x}%`, top: `${at.y}%`, width: `${size}%` };
+  return <div className="hud-stage" style={{ aspectRatio: `${photo.width} / ${photo.height}`, maxWidth: `min(100%, calc(46dvh * ${ratio}))` }}>
+    <div className="absolute inset-0 overflow-hidden rounded-2xl bg-black"><img src={photo.url} alt={`${title}, ${place}`} className="h-full w-full" ref={(el) => { if (el?.complete && el.naturalWidth) setState("ready"); }} onLoad={() => setState("ready")} onError={() => setState("error")} />
+      <div className="hud-grid" />{state === "ready" && <div className={`hud-dim ${box ? "" : "off"}`} style={round} />}</div>
+    {state === "ready" && <>
+      {spot && <svg className="absolute inset-0 h-full w-full overflow-visible" viewBox={`0 0 100 ${100 / ratio}`} aria-hidden="true">{step.near.map((n, k) => { const p = mid(n.box), dx = p.x - at.x, dy = (p.y - at.y) / ratio, far = Math.hypot(dx, dy), out = size / 2 / far; return out < 0.9 && <line key={k} className="hud-link" style={{ animationDelay: `${0.9 + k * 0.5}s` }} x1={at.x + dx * out} y1={at.y / ratio + dy * out} x2={p.x} y2={p.y / ratio} pathLength="1" />; })}</svg>}
+      {spot && step.near.map((n, k) => { const p = mid(n.box); return <div key={k} className="hud-near" style={{ left: `${Math.min(88, Math.max(12, p.x))}%`, top: `${Math.min(92, Math.max(8, p.y))}%`, animationDelay: `${1.2 + k * 0.5}s` }}><span className="capitalize">{n.label}</span></div>; })}
+      <div className={`hud-cursor ${spot ? "locked" : box ? "" : "searching"}`} style={round} data-testid="cursor" data-kind={step.kind}><Rings />{!box && <span className="hud-sweep" />}{spot && <><span key="ping" className="hud-ping" /><b className={`hud-tag capitalize ${at.y < 26 ? "below" : ""}`}>{title}</b></>}</div></>}
+    {state === "loading" && <div className="sweep" />}
+  </div>;
+}
+/** A round magnifier with the thing itself. */
+function Lens({ photo, box, shown }: { photo: Photo; box: Box; shown: boolean }) {
+  const ratio = photo.width / photo.height, view = Math.min(1, Math.max(box.w, box.h / ratio) * 1.25), high = view * ratio; // the part of the photo in view, as shares of its width and height
+  const pos = (c: number, v: number) => (v >= 1 ? 50 : (Math.min(1 - v, Math.max(0, c - v / 2)) / (1 - v)) * 100);
+  return <div className={`hud-lens ${shown ? "on" : ""}`}><Rings className="absolute inset-0" />{photo.url && <div role="presentation" style={{ backgroundImage: `url("${photo.url}")`, backgroundSize: `${100 / view}% ${100 / high}%`, backgroundPosition: `${pos(box.x + box.w / 2, view)}% ${pos(box.y + box.h / 2, high)}%` }} />}</div>;
 }

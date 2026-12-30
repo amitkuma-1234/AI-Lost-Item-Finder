@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { interpret } from "@/lib/ai";
-import { describe, elsewhere, many, missing, say, unchecked } from "@/lib/answers";
+import { describe, elsewhere, many, missing, say, unchecked, when } from "@/lib/answers";
 import { fail, guarded, quota } from "@/lib/api";
 import { getContainers, getDetections, getItems, getPhotos, getSightings, getSpaces, nameDetection, signedUrls } from "@/lib/data";
+import { buildSteps, tour } from "@/lib/navigation";
 import { roomNames, scopeOf, SIDE } from "@/lib/rooms";
 import { search, type Hit } from "@/lib/search";
 import type { Lang, Match } from "@/lib/types";
@@ -11,7 +12,7 @@ import { concept, contentWords, detectLang, parseIntent, words } from "@/lib/wor
 
 export const maxDuration = 60;
 const Body = z.object({
-  text: z.string().max(300), setting: z.enum(["auto", "hi", "en", "hinglish"]).default("auto"), lang: z.enum(["hi", "en", "hinglish"]).default("hinglish"),
+  text: z.string().max(300), setting: z.enum(["auto", "hi", "en", "hinglish"]).default("auto"), lang: z.enum(["hi", "en", "hinglish"]).default("en"),
   container: z.uuid().nullable().default(null),
   quick: z.boolean().default(false), // asked again after each newly checked photo: uses no AI
   context: z.object({ rooms: z.array(z.uuid()).max(500).nullable().default(null), query: z.array(z.string().max(60)).max(20).default([]), shown: z.array(z.uuid()).max(30).default([]), selected: z.uuid().nullable().default(null) }).default({ rooms: null, query: [], shown: [], selected: null }),
@@ -51,7 +52,8 @@ export async function POST(req: Request) {
       const urls = await signedUrls(db, [...new Set(list.map((h) => h.detection.photo_id))].map((id) => photo.get(id)!));
       return list.map(({ detection: d, item }) => {
         const p = photo.get(d.photo_id)!, name = item?.name ?? (lang === "hi" && d.label_hi ? d.label_hi : d.label);
-        return { detection: d, space: room.get(d.space_id) ?? "", itemId: item?.id ?? null, itemName: item?.name ?? null, photo: { id: p.id, url: urls.get(p.id) ?? null, width: p.width, height: p.height }, ...describe(d, name[0].toUpperCase() + name.slice(1), room.get(d.space_id) ?? "", lang, undefined, p.angle && SIDE[p.angle]) };
+        const title = name[0].toUpperCase() + name.slice(1), where = room.get(d.space_id) ?? "", side = p.angle && SIDE[p.angle], steps = buildSteps({ detection: d, name: title, room: where, lang, side, others: allDetections });
+        return { detection: d, name: title, seen: when(d.seen_at, lang), steps, space: room.get(d.space_id) ?? "", itemId: item?.id ?? null, itemName: item?.name ?? null, photo: { id: p.id, url: urls.get(p.id) ?? null, width: p.width, height: p.height }, ...describe(d, title, where, lang, undefined, side) };
       });
     };
 
@@ -67,7 +69,7 @@ export async function POST(req: Request) {
       const d = allDetections.find((x) => x.id === target);
       if (!d) return reply(say("empty", lang));
       const [m] = await present([{ detection: d, item: items.find((i) => sightings.some((s) => s.item_id === i.id && s.detection_id === d.id && s.status === "confirmed")) ?? null, score: 1 }]);
-      return m ? reply(m, { matches: [m] }) : reply(say("empty", lang));
+      return m ? reply(tour(m.steps), { matches: [m] }) : reply(say("empty", lang));
     }
     let query = asked, { hits, older } = search(query, detections, items, sightings);
     if (!hits.length && detections.length && !parsed.data.quick && (await quota(db, "chat"))) {
@@ -91,6 +93,6 @@ export async function POST(req: Request) {
       const stalest = [...spaces].sort((a, b) => (last.get(a.id) ?? 0) - (last.get(b.id) ?? 0))[0]?.name ?? null;
       return reply(missing(what, stalest, lang), { query, rooms: only });
     }
-    return reply(matches.length === 1 ? matches[0] : many(matches.length, lang), { matches, query, older: older.length, rooms: only });
+    return reply(matches.length === 1 ? tour(matches[0].steps) : many(matches.length, lang), { matches, query, older: older.length, rooms: only });
   });
 }

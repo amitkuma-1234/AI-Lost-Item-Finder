@@ -4,13 +4,15 @@
 
 **Lost Items. Found Intelligently.** Photograph your rooms, then ask "Meri car ki key kahan hai?" in Hindi, English or Hinglish. Blifark shows the photo, boxes the key, says where it was last seen and guides you there.
 
+**How it answers:** when one thing matches, a full-screen guide opens and plays by itself. A round cursor searches the photo, moves to the right side, locks onto the thing and links it with what lies around it, while a voice says the room, which way to look and the exact spot. All of it comes from the photo, never from a guess. Questions in Hindi script are answered in Hindi; English and Hinglish are answered in English, unless you choose a language in Settings.
+
 **How it is organised:** a *place* (Home, Office) holds *rooms* (kitchen, hall, bathroom), and a room holds as many photos as you like, sorted by side: front, left, right, up and down. Search everywhere, or open a place or room and search only there, by voice or by typing. To fill a room quickly, use **Scan this room**: press Start and walk slowly, and the camera takes a photo of each new view by itself, up to 30. You check the photos before they are saved.
 
 Built with Next.js 16, TypeScript, Tailwind 4, Supabase, and a swappable vision AI (Claude or Gemini). See [docs/PLAN.md](docs/PLAN.md) for phases and decisions.
 
 <p align="center"><img src="docs/screenshots/desktop.png" width="98%" alt="Landing page"></p>
 
-<p align="center"><img src="docs/screenshots/home.png" width="24%" alt="Ask by voice"> <img src="docs/screenshots/found.png" width="24%" alt="Boxed result"> <img src="docs/screenshots/guide.png" width="24%" alt="Guided step"> <img src="docs/screenshots/moved.png" width="24%" alt="Confirming a moved item"> </p>
+<p align="center"><img src="docs/screenshots/home.png" width="24%" alt="Ask by voice"> <img src="docs/screenshots/found.png" width="24%" alt="Boxed result"> <img src="docs/screenshots/hud.png" width="24%" alt="Guide with a round cursor locked onto the key"> <img src="docs/screenshots/moved.png" width="24%" alt="Confirming a moved item"> </p>
 
 <p align="center"><img src="docs/screenshots/places.png" width="24%" alt="Places with their rooms"> <img src="docs/screenshots/search-in-home.png" width="24%" alt="Searching inside one place"> <img src="docs/screenshots/scan.png" width="24%" alt="Room scan taking photos by itself"> <img src="docs/screenshots/scan-review.png" width="24%" alt="Checking the scan before saving"></p>
 
