@@ -63,7 +63,7 @@ describe("guided navigation", () => {
   });
   it("uses only the user's own directions", () => expect(go({ links, from: "hall" }).slice(0, 2).map((x) => x.text)).toEqual(links.map((l) => l.hint)));
   it("no map, no directions", () => { expect(go({ from: "hall" })).toHaveLength(3); expect(go({ links, from: "elsewhere" })).toHaveLength(3); });
-  it("always 3 to 5 steps", () => {
+  it("always 3 to 6 steps", () => {
     const long = ["a", "b", "c", "d"].map((x, i, l) => ({ from_space: x, to_space: l[i + 1] ?? "bed", hint: `via ${x}` }));
     expect(go({ links: long, from: "a" })).toHaveLength(5);
     expect(go({ detection: det("k", "key", { area: null, spot: null }) })).toHaveLength(3);
@@ -72,9 +72,9 @@ describe("guided navigation", () => {
     const ball = det("b", "basketball", { area: null, area_box: null, x: 0.09, y: 0.11, w: 0.13, h: 0.25, spot: { en: "left of the potted plant", hi: "गमला के बाईं तरफ़", hinglish: "potted plant ke left mein" } }), on = (id: string, label: string, x: number, y: number, o = {}) => det(id, label, { photo_id: "p-b", x, y, w: 0.1, h: 0.1, ...o });
     const others = [ball, on("1", "potted plant", 0.4, 0, { label_hi: "गमला" }), on("2", "notebook", 0.1, 0.65, { label_hi: "कॉपी" }), on("3", "camera", 0.72, 0.23), on("6", "pen", 0.12, 0.62, { w: 0.05, h: 0.05, y: 0.67 }), on("4", "belt", 0.2, 0.2, { confidence: 0.2 }), det("5", "wallet")];
     const s = buildSteps({ detection: ball, name: "Basketball", room: "Bedroom", lang: "en", others, now: new Date("2026-12-20T12:00:00Z") });
-    expect(s.map((x) => x.text)).toEqual(["Basketball was last seen in Bedroom. The photo is from today, 3:30 pm.", "Stand where the photo was taken and look to your left, towards the top of the view.", "It is right here, left of the potted plant. The notebook is below it in the photo, and the camera is to its right."]);
-    expect(s[2].near.map((n) => n.label)).toEqual(["potted plant", "notebook", "camera"]);
-    expect(buildSteps({ detection: ball, name: "बास्केटबॉल", room: "Bedroom", lang: "hi", others })[2].text).toBe("यह रहा, गमला के बाईं तरफ़। कॉपी फ़ोटो में इससे नीचे है और camera इसके दाईं तरफ़ है।");
+    expect(s.map((x) => x.text)).toEqual(["I have a match. Basketball was last seen in Bedroom. The photo is from today, 3:30 pm.", "Checking the photo. I can see the camera, the notebook, the pen and the potted plant.", "Stand where the photo was taken and look to your left, towards the top of the view.", "Find the potted plant first. Basketball is right there, left of the potted plant. The notebook is below it in the photo, and the camera is to its right."]);
+    expect(s[3].near.map((n) => n.label)).toEqual(["potted plant", "notebook", "camera"]);
+    expect(buildSteps({ detection: ball, name: "बास्केटबॉल", room: "Bedroom", lang: "hi", others })[3].text).toBe("पहले गमला ढूंढिए। बास्केटबॉल वहीं है, गमला के बाईं तरफ़। कॉपी फ़ोटो में इससे नीचे है और camera इसके दाईं तरफ़ है।");
   });
   it("route handles loops", () => expect(route([...links, { from_space: "kit", to_space: "hall", hint: "back" }], "hall", "bed")).toHaveLength(2));
 });

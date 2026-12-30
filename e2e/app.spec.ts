@@ -20,7 +20,7 @@ test("find, name, guide, move, confirm", async ({ page }) => {
   await page.getByRole("button", { name: "Ask by voice" }).click({ force: true });
   await expect(page.getByTestId("answer")).toContainText("आख़िरी बार Bedroom में");
   await ask(page, "Meri car ki key kahan hai?");
-  await expect(page.getByTestId("answer")).toContainText(/Car key was last seen in Bedroom\. The photo is from 20 December.*look to your left.*on the wooden table\. It is right here, left of the laptop/);
+  await expect(page.getByTestId("answer")).toContainText(/Car key was last seen in Bedroom\. The photo is from 20 December.*look to your left.*on the wooden table\. Find the laptop first\. Car key is right there, left of the laptop/);
   await expect(page.getByTestId("match")).toHaveCount(1);
   const box = page.getByTestId("found-box"); await expect(box).toBeVisible();
   expect(await box.evaluate((e) => ["left", "top", "width", "height"].map((k) => Math.round(parseFloat((e as HTMLElement).style[k as "left"])))) ).toEqual([12, 64, 14, 11]);
@@ -193,7 +193,8 @@ test("a question waits for a photo that another page is checking", async ({ page
   await expect(other.getByTestId("answer")).toContainText("Car key was last seen in Bedroom", { timeout: 15_000 }); await expect(other.getByText("already being checked")).toHaveCount(0);
 });
 
-test("a clear answer opens the guide, which plays by itself and speaks", async ({ page }) => {
+test("a clear answer opens the guide, which plays by itself, speaks and turns even when Windows animations are off", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.addInitScript(() => { const said: string[] = []; Object.assign(window, { said }); speechSynthesis.getVoices = () => [{ lang: "en-IN" }, { lang: "hi-IN" }] as SpeechSynthesisVoice[]; Object.defineProperty(SpeechSynthesisUtterance.prototype, "voice", { set() {} }); speechSynthesis.speak = (u) => { said.push(`${u.lang} ${u.text}`); setTimeout(() => u.onend?.(new Event("end") as SpeechSynthesisEvent), 1200); }; });
   await signup(page, "Tony"); await addSpace(page, "Bedroom"); await upload(page, "1000x750", "2026:12:20 10:00:00", /2 things found/);
   await page.goto("/home"); await page.getByLabel("Your question").fill("meri car key kahan hai"); await page.getByRole("button", { name: "Ask", exact: true }).click();
@@ -203,6 +204,9 @@ test("a clear answer opens the guide, which plays by itself and speaks", async (
   const at = (await cursor.boundingBox())!, img = (await hud.locator("img").first().boundingBox())!; expect(Math.abs((at.x + at.width / 2 - img.x) / img.width - 0.19)).toBeLessThan(0.02); expect(Math.abs((at.y + at.height / 2 - img.y) / img.height - 0.693)).toBeLessThan(0.02); // on the key itself
   expect(await page.evaluate(() => (window as unknown as { said: string[] }).said.map((s) => s.slice(0, 5)))).toEqual(["en-IN", "en-IN", "en-IN"]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  const angle = () => cursor.locator(".r4").evaluate((e) => getComputedStyle(e).transform), first = await angle(); await page.waitForTimeout(400); expect(await angle()).not.toBe(first); // still turning after the lock
+  await hud.getByRole("button", { name: "Motion" }).click(); const rest = await angle(); await page.waitForTimeout(300); expect(await angle()).toBe(rest); await hud.getByRole("button", { name: "Motion" }).click();
+  await hud.getByRole("button", { name: "Sound" }).click(); await expect(hud.getByRole("button", { name: "Sound" })).toHaveAttribute("aria-pressed", "false");
   await hud.getByRole("button", { name: "Close" }).click(); await expect(hud).toHaveCount(0);
   await page.getByLabel("Your question").fill("मेरी कार की चाबी कहां है"); await page.getByRole("button", { name: "Ask", exact: true }).click(); await expect(page.getByTestId("step")).toContainText("को आख़िरी बार Bedroom में देखा गया था");
   await expect(page.getByTestId("step")).toContainText("बाईं तरफ़ देखिए"); await page.getByRole("button", { name: "मिल गया" }).waitFor(); await page.getByRole("button", { name: "मिल गया" }).click(); await expect(page.getByRole("heading", { name: "मिल गया!" })).toBeVisible();

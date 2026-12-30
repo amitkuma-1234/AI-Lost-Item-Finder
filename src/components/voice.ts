@@ -77,6 +77,7 @@ export function speak(text: string, lang: Lang, onEnd?: () => void): boolean {
   if (!text || typeof speechSynthesis === "undefined") return false;
   speechSynthesis.cancel();
   const code = lang === "en" ? "en-IN" : "hi-IN", u = new SpeechSynthesisUtterance(text), voices = speechSynthesis.getVoices();
-  u.lang = code; u.voice = voices.find((v) => v.lang.replace("_", "-") === code) ?? voices.find((v) => v.lang.startsWith(code.slice(0, 2))) ?? null; u.rate = 0.96; if (onEnd) u.onend = onEnd;
+  u.lang = code; u.voice = (lang === "en" ? voices.find((v) => /UK English Male|\bDaniel\b|\bGeorge\b|\bRyan\b/.test(v.name)) : undefined) ?? voices.find((v) => v.lang.replace("_", "-") === code) ?? voices.find((v) => v.lang.startsWith(code.slice(0, 2))) ?? null; u.rate = 0.96; if (onEnd) u.onend = onEnd;
+  if (u.voice) u.lang = u.voice.lang;
   speechSynthesis.speak(u); return voices.length > 0;
 }
