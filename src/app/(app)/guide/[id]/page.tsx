@@ -21,6 +21,6 @@ export default async function GuidePage({ params, searchParams }: { params: Prom
   const steps = buildSteps({ detection: d, name: name[0].toUpperCase() + name.slice(1), room: room(d.space_id), lang, links, from, side: photo.angle && SIDE[photo.angle], others: detections });
   const others = item ? itemHistory(item.id, detections, sightings) : (({ hits, older }) => [...hits, ...older].map((h) => h.detection))(search(contentWords(d.label), detections, items, sightings));
   const linked = new Set(links.map((l) => l.from_space));
-  return <Guide key={from ?? "none"} id={id} title={name} seen={when(d.seen_at, lang)} place={room(d.space_id)} sure={d.source === "manual" ? null : d.confidence} steps={steps} lang={lang} setting={setting} from={from} photo={{ url: (await signedUrls(db, [photo])).get(photo.id) ?? null, width: photo.width, height: photo.height }}
+  return <Guide key={from ?? "none"} id={id} title={name} seen={when(d.seen_at, lang)} steps={steps} lang={lang} setting={setting} from={from} photo={{ url: (await signedUrls(db, [photo])).get(photo.id) ?? null, width: photo.width, height: photo.height }}
     rooms={spaces.filter((s) => linked.has(s.id) && s.id !== d.space_id).map((s) => ({ id: s.id, name: room(s.id) }))} older={others.filter((o) => o.id !== id).slice(0, 6).map((o) => ({ id: o.id, text: `${room(o.space_id)}, ${when(o.seen_at, "en")}` }))} />;
 }

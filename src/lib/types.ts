@@ -17,5 +17,5 @@ export type SpaceLink = { from_space: string; to_space: string; hint: string };
 export type Match = {
   detection: Detection; space: string; itemId: string | null; itemName: string | null;
   photo: { id: string; url: string | null; width: number; height: number };
-  name: string; seen: string; steps: Step[]; answer: string; speech: string;
+  steps: Step[]; answer: string; speech: string;
 };

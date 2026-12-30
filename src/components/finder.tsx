@@ -6,9 +6,7 @@ import { setItemName } from "@/app/(app)/actions";
 import { analyze, said as why } from "@/lib/check";
 import type { Lang, LangSetting, Match } from "@/lib/types";
 import { BoxedPhoto } from "./boxed-photo";
-import { Guide } from "./guide";
 import { Icon } from "./icons";
-import { Rings } from "./rings";
 import { useAction } from "./use-action";
 import { speak, useVoice } from "./voice";
 
@@ -21,8 +19,6 @@ export function Finder({ name, setting, examples, places, inside }: { name?: str
   const [text, setText] = useState(""), [busy, setBusy] = useState(false), [error, setError] = useState(""), [query, setQuery] = useState<string[]>([]), [seen, setSeen] = useState<string[]>([]);
   const [lang, setLang] = useState<Lang>(setting === "auto" ? "en" : setting), [picked, setPicked] = useState<string | null>(null), rooms = useRef<string[] | null>(null), container = inside?.id ?? picked, last = useRef<Reply | null>(null), results = useRef<HTMLDivElement>(null);
   const [checking, setChecking] = useState<{ done: number; all: number } | null>(null), [stuck, setStuck] = useState(""), tried = useRef(new Set<string>()), open = useRef<string | null>(null), gone = useRef(false), working = useRef(false);
-  const [tour, setTour] = useState<Match | null>(null), over = useRef<HTMLDialogElement>(null);
-  useEffect(() => { if (tour) over.current?.showModal(); }, [tour]);
   useEffect(() => { gone.current = false; return () => { gone.current = true; }; }, []);
 
   const send = async (said: string, more: object = {}) => {
@@ -46,9 +42,7 @@ export function Finder({ name, setting, examples, places, inside }: { name?: str
     await again(false); working.current = false; setChecking(null); setStuck(problem);
   }
   function show(said: string, r: Reply, start = true) {
-    setTurn({ me: said, reply: r }); setQuery(r.query); rooms.current = r.rooms; last.current = r;
-    // One clear answer opens the guide, which shows the way and speaks. Everything else is spoken here.
-    if (r.intent === "find" && r.matches.length === 1) setTour(r.matches[0]); else speak(r.speech, r.lang);
+    setTurn({ me: said, reply: r }); setQuery(r.query); rooms.current = r.rooms; last.current = r; speak(r.speech, r.lang);
     if (r.renamed) { const { id, name } = r.renamed; setMatches((m) => m.map((x) => (x.detection.id === id ? { ...x, itemName: name } : x))); return; }
     const follow = r.intent === "more" || r.intent === "not_there";
     if (r.matches.length || !follow) { setMatches(r.matches); setSelected(r.matches.length === 1 ? r.matches[0].detection.id : null); }
@@ -74,11 +68,10 @@ export function Finder({ name, setting, examples, places, inside }: { name?: str
   const status = busy ? "Looking through your photos…" : listening ? interim || (opening ? "Starting the microphone. Allow it if your browser asks." : "Listening…") : supported ? "Tap and ask" : "Type your question below";
 
   return <div className="grid gap-6">
-    {tour && <dialog ref={over} className="over" aria-label={tour.name} onClose={() => setTour(null)}><Guide key={tour.detection.id} id={tour.detection.id} title={tour.name} place={tour.space} seen={tour.seen} sure={tour.detection.source === "manual" ? null : tour.detection.confidence} steps={tour.steps} photo={tour.photo} lang={lang} setting={setting} onClose={() => setTour(null)} onMissing={() => { setTour(null); void ask("wahan nahi hai"); }} /></dialog>}
     {inside ? <h2 className="text-center">Find something in {inside.name}</h2> : <h1 className="text-center">{name ? `${name}, what did you lose?` : "What did you lose?"}</h1>}
     {!inside && places.length > 1 && <div role="group" aria-label="Where to look" className="flex flex-wrap justify-center gap-2">{[{ id: null, name: "Everywhere" }, ...places].map((p) => <button key={p.id ?? "all"} className="chip" aria-pressed={picked === p.id} onClick={() => setPicked(p.id)}>{p.name}</button>)}</div>}
-    <div className={`grid place-items-center gap-12 ${inside ? "py-8" : "py-10"}`}>
-      <button ref={orb} type="button" className={`orb text-white ${inside ? "small" : ""} ${busy ? "busy" : listening ? "" : "idle"}`} disabled={busy || !supported} onClick={listening ? stop : start} aria-label={listening ? "Stop listening" : "Ask by voice"}><Rings /><Icon name={listening ? "stop" : busy ? "find" : "mic"} size={inside ? 40 : 54} /></button>
+    <div className={`grid place-items-center gap-9 ${inside ? "py-4" : "py-7"}`}>
+      <button ref={orb} type="button" className={`orb text-white ${inside ? "small" : ""} ${busy ? "busy" : listening ? "" : "idle"}`} disabled={busy || !supported} onClick={listening ? stop : start} aria-label={listening ? "Stop listening" : "Ask by voice"}><Icon name={listening ? "stop" : busy ? "find" : "mic"} size={inside ? 40 : 54} /></button>
       <p aria-live="polite" className="min-h-7 text-center text-lg">{status}</p>
     </div>
     <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (text.trim()) void ask(text.trim()); }}>

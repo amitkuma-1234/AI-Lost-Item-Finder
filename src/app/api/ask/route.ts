@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { interpret } from "@/lib/ai";
-import { describe, elsewhere, many, missing, say, unchecked, when } from "@/lib/answers";
+import { describe, elsewhere, many, missing, say, unchecked } from "@/lib/answers";
 import { fail, guarded, quota } from "@/lib/api";
 import { getContainers, getDetections, getItems, getPhotos, getSightings, getSpaces, nameDetection, signedUrls } from "@/lib/data";
 import { buildSteps, tour } from "@/lib/navigation";
@@ -53,7 +53,7 @@ export async function POST(req: Request) {
       return list.map(({ detection: d, item }) => {
         const p = photo.get(d.photo_id)!, name = item?.name ?? (lang === "hi" && d.label_hi ? d.label_hi : d.label);
         const title = name[0].toUpperCase() + name.slice(1), where = room.get(d.space_id) ?? "", side = p.angle && SIDE[p.angle], steps = buildSteps({ detection: d, name: title, room: where, lang, side, others: allDetections });
-        return { detection: d, name: title, seen: when(d.seen_at, lang), steps, space: room.get(d.space_id) ?? "", itemId: item?.id ?? null, itemName: item?.name ?? null, photo: { id: p.id, url: urls.get(p.id) ?? null, width: p.width, height: p.height }, ...describe(d, title, where, lang, undefined, side) };
+        return { detection: d, steps, space: room.get(d.space_id) ?? "", itemId: item?.id ?? null, itemName: item?.name ?? null, photo: { id: p.id, url: urls.get(p.id) ?? null, width: p.width, height: p.height }, ...describe(d, title, where, lang, undefined, side) };
       });
     };
 

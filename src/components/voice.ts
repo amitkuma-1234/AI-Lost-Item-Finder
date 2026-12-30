@@ -72,12 +72,11 @@ export function useVoice(setting: LangSetting, onText: (text: string) => void) {
   return { supported, listening, opening, interim, error, orb, start, stop };
 }
 
-/** Reads text aloud, and says when it has ended. False when this browser cannot speak. Hinglish arrives as Devanagari because Hindi voices need it. */
-export function speak(text: string, lang: Lang, onEnd?: () => void): boolean {
-  if (!text || typeof speechSynthesis === "undefined") return false;
+/** Reads text aloud. Hinglish arrives as Devanagari because Hindi voices need it. */
+export function speak(text: string, lang: Lang) {
+  if (!text || typeof speechSynthesis === "undefined") return;
   speechSynthesis.cancel();
   const code = lang === "en" ? "en-IN" : "hi-IN", u = new SpeechSynthesisUtterance(text), voices = speechSynthesis.getVoices();
-  u.lang = code; u.voice = (lang === "en" ? voices.find((v) => /UK English Male|\bDaniel\b|\bGeorge\b|\bRyan\b/.test(v.name)) : undefined) ?? voices.find((v) => v.lang.replace("_", "-") === code) ?? voices.find((v) => v.lang.startsWith(code.slice(0, 2))) ?? null; u.rate = 0.96; if (onEnd) u.onend = onEnd;
-  if (u.voice) u.lang = u.voice.lang;
-  speechSynthesis.speak(u); return voices.length > 0;
+  u.lang = code; u.voice = voices.find((v) => v.lang.replace("_", "-") === code) ?? voices.find((v) => v.lang.startsWith(code.slice(0, 2))) ?? null; u.rate = 0.96;
+  speechSynthesis.speak(u);
 }

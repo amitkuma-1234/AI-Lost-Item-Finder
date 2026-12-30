@@ -29,9 +29,4 @@ export async function addSpace(page: Page, name: string, place = "Home") {
   await page.waitForURL(/containers\/[0-9a-f-]{36}/); await page.getByLabel("Room name").fill(name); await page.locator("form", { has: page.getByLabel("Room name") }).getByRole("button", { name: "Add" }).click();
   await page.getByRole("link", { name: new RegExp(name) }).click(); await page.waitForURL(/spaces\/[0-9a-f-]{36}/); return page.url().split("/").pop()!;
 }
-/** Asks, and closes the guide that a clear answer opens, so that the chat below can be read. */
-export async function ask(page: Page, text: string) {
-  await closeGuide(page); await page.getByLabel("Your question").fill(text); const reply = page.waitForResponse("**/api/ask"); await page.getByRole("button", { name: "Ask", exact: true }).click();
-  const r = await (await reply).json(); if (r.intent === "find" && r.matches.length === 1) { await page.getByTestId("step").waitFor(); await closeGuide(page); }
-}
-export async function closeGuide(page: Page) { if (await page.getByTestId("step").count()) { await page.keyboard.press("Escape"); await expect(page.getByTestId("step")).toHaveCount(0); } }
+export async function ask(page: Page, text: string) { await page.getByLabel("Your question").fill(text); await page.getByRole("button", { name: "Ask", exact: true }).click(); }
