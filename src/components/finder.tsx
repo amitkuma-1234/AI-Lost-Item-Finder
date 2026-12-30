@@ -9,25 +9,26 @@ import { Icon } from "./icons";
 import { useAction } from "./use-action";
 import { speak, useVoice } from "./voice";
 
-type Reply = { intent: string; lang: Lang; answer: string; speech: string; matches: Match[]; query: string[]; older?: number; go?: string; repeat?: boolean; renamed?: { id: string; name: string }; error?: string };
+type Reply = { intent: string; lang: Lang; answer: string; speech: string; matches: Match[]; query: string[]; rooms: string[] | null; older?: number; go?: string; repeat?: boolean; renamed?: { id: string; name: string }; error?: string };
 type Turn = { me: string; reply: Reply | null };
 
-export function Finder({ name, setting, examples }: { name: string; setting: LangSetting; examples: string[] }) {
+/** `inside` fixes the search to one place. Otherwise the user picks one of `places`, or all of them. */
+export function Finder({ name, setting, examples, places, inside }: { name?: string; setting: LangSetting; examples: string[]; places: { id: string; name: string }[]; inside?: { id: string; name: string } }) {
   const router = useRouter(), [turn, setTurn] = useState<Turn | null>(null), [matches, setMatches] = useState<Match[]>([]), [selected, setSelected] = useState<string | null>(null);
   const [text, setText] = useState(""), [busy, setBusy] = useState(false), [error, setError] = useState(""), [query, setQuery] = useState<string[]>([]), [seen, setSeen] = useState<string[]>([]);
-  const [lang, setLang] = useState<Lang>(setting === "auto" ? "hinglish" : setting), last = useRef<Reply | null>(null), results = useRef<HTMLDivElement>(null);
+  const [lang, setLang] = useState<Lang>(setting === "auto" ? "hinglish" : setting), [picked, setPicked] = useState<string | null>(null), rooms = useRef<string[] | null>(null), container = inside?.id ?? picked, last = useRef<Reply | null>(null), results = useRef<HTMLDivElement>(null);
 
   async function ask(said: string) {
     if (busy) return;
     setBusy(true); setError(""); setText(""); setTurn({ me: said, reply: null });
     try {
-      const res = await fetch("/api/ask", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: said.slice(0, 300), setting, lang, context: { query, shown: seen.slice(-30), selected } }) });
+      const res = await fetch("/api/ask", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: said.slice(0, 300), setting, lang, container, context: { rooms: rooms.current, query, shown: seen.slice(-30), selected } }) });
       const r = (await res.json()) as Reply;
       if (!res.ok) throw new Error(r.error);
       setLang(r.lang);
       if (r.go) { router.push(r.go); return; }
       if (r.repeat) { if (last.current) { setTurn({ me: said, reply: last.current }); speak(last.current.speech, last.current.lang); } return; }
-      setTurn({ me: said, reply: r }); setQuery(r.query); last.current = r; speak(r.speech, r.lang);
+      setTurn({ me: said, reply: r }); setQuery(r.query); rooms.current = r.rooms; last.current = r; speak(r.speech, r.lang);
       if (r.renamed) { const { id, name } = r.renamed; setMatches((m) => m.map((x) => (x.detection.id === id ? { ...x, itemName: name } : x))); return; }
       const follow = r.intent === "more" || r.intent === "not_there";
       if (r.matches.length || !follow) { setMatches(r.matches); setSelected(r.matches.length === 1 ? r.matches[0].detection.id : null); }
@@ -40,9 +41,10 @@ export function Finder({ name, setting, examples }: { name: string; setting: Lan
   const status = busy ? "Looking through your photos…" : listening ? interim || (opening ? "Starting the microphone. Allow it if your browser asks." : "Listening…") : supported ? "Tap and ask" : "Type your question below";
 
   return <div className="grid gap-6">
-    <h1 className="text-center">{name ? `${name}, what did you lose?` : "What did you lose?"}</h1>
-    <div className="grid place-items-center gap-9 py-7">
-      <button ref={orb} type="button" className={`orb text-white ${busy ? "busy" : listening ? "" : "idle"}`} disabled={busy || !supported} onClick={listening ? stop : start} aria-label={listening ? "Stop listening" : "Ask by voice"}><Icon name={listening ? "stop" : busy ? "find" : "mic"} size={54} /></button>
+    {inside ? <h2 className="text-center">Find something in {inside.name}</h2> : <h1 className="text-center">{name ? `${name}, what did you lose?` : "What did you lose?"}</h1>}
+    {!inside && places.length > 1 && <div role="group" aria-label="Where to look" className="flex flex-wrap justify-center gap-2">{[{ id: null, name: "Everywhere" }, ...places].map((p) => <button key={p.id ?? "all"} className="chip" aria-pressed={picked === p.id} onClick={() => setPicked(p.id)}>{p.name}</button>)}</div>}
+    <div className={`grid place-items-center gap-9 ${inside ? "py-4" : "py-7"}`}>
+      <button ref={orb} type="button" className={`orb text-white ${inside ? "small" : ""} ${busy ? "busy" : listening ? "" : "idle"}`} disabled={busy || !supported} onClick={listening ? stop : start} aria-label={listening ? "Stop listening" : "Ask by voice"}><Icon name={listening ? "stop" : busy ? "find" : "mic"} size={inside ? 40 : 54} /></button>
       <p aria-live="polite" className="min-h-7 text-center text-lg">{status}</p>
     </div>
     <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (text.trim()) void ask(text.trim()); }}>
@@ -55,7 +57,7 @@ export function Finder({ name, setting, examples }: { name: string; setting: Lan
         {turn.reply && <div aria-live="polite" data-testid="answer" className="card rise max-w-[92%] rounded-bl-md text-lg" lang={turn.reply.lang === "hi" ? "hi" : undefined}>{turn.reply.answer}</div>}</div>}
       {matches.map((m, i) => <MatchCard key={m.detection.id} m={m} lang={lang} first={i === 0} only={matches.length === 1 && turn?.reply?.answer === m.answer} selected={selected === m.detection.id} onSelect={() => setSelected(m.detection.id)} onNamed={(n) => setMatches((l) => l.map((x) => (x.detection.id === m.detection.id ? { ...x, itemName: n } : x)))} />)}
       {matches.length > 0 && <button className="btn" disabled={busy} onClick={() => ask("wahan nahi hai")}>It is not there. Show older places</button>}
-      {turn?.reply && !matches.length && turn.reply.intent === "find" && <Link className="btn btn-main" href="/spaces"><Icon name="camera" />Add a new photo</Link>}
+      {turn?.reply && !matches.length && turn.reply.intent === "find" && <Link className="btn btn-main" href={container ? `/containers/${container}` : "/spaces"}><Icon name="camera" />Add a new photo</Link>}
     </div>
   </div>;
 }

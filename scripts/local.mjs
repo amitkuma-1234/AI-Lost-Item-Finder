@@ -18,6 +18,7 @@ if (!works("docker info")) {
   for (let i = 0; !works("docker info"); i++) { if (i > 60) { console.error("Docker did not start. Open Docker Desktop, then run this again."); process.exit(1); } await new Promise((ok) => setTimeout(ok, 4000)); }
 }
 console.log("Starting the local database."); execSync("npx supabase start -x realtime,imgproxy,studio,postgres-meta,logflare,vector,edge-runtime,supavisor", { stdio: ["ignore", "ignore", "inherit"] });
+execSync("npx supabase migration up --local", { stdio: ["ignore", "ignore", "inherit"] }); // adds new tables, keeps the data
 const env = Object.fromEntries(execSync("npx supabase status -o env", { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).split("\n").map((l) => l.match(/^(\w+)="?(.*?)"?\r?$/)).filter(Boolean).map((m) => [m[1], m[2]]));
 const vars = { ...process.env, NEXT_PUBLIC_SUPABASE_URL: env.API_URL, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: env.PUBLISHABLE_KEY, SUPABASE_SECRET_KEY: env.SECRET_KEY, NEXT_PUBLIC_SITE_URL: url };
 execSync("npx next build", { stdio: "inherit", env: vars });

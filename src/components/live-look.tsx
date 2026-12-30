@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { Look } from "@/lib/ai";
 import type { Box, Lang } from "@/lib/types";
-import { grab, useCamera } from "./uploader";
+import { grab, hasFrame, useCamera } from "./camera";
 import { speak } from "./voice";
 
 const GAP = 3500, MAX = 40; // one frame every few seconds, then a pause, to keep AI cost low
@@ -14,8 +14,9 @@ export function LiveLook({ id, name, lang }: { id: string; name: string; lang: L
     let off = false, timer = 0, count = 0; const abort = new AbortController();
     const look = async () => {
       if (off) return;
+      if (!document.hidden && !hasFrame(video.current)) { timer = window.setTimeout(look, 300); return; } // no picture yet
       if (++count > MAX) { setOn(false); setNote("Paused to save cost. Tap Continue to keep looking."); return; }
-      if (!document.hidden && video.current?.videoWidth) try {
+      if (!document.hidden && video.current) try {
         setSize({ w: video.current.videoWidth, h: video.current.videoHeight });
         const f = new FormData(); f.set("file", await grab(video.current, 1024, 0.7), "frame.jpg"); f.set("detection_id", id);
         const res = await fetch("/api/live", { method: "POST", body: f, signal: abort.signal }), r = (await res.json()) as Look & { error?: string };

@@ -14,7 +14,7 @@ export function route(links: SpaceLink[], from: string, to: string): SpaceLink[]
 }
 
 /** 2 to 5 steps: way there (only from the user's own map), room, area, exact spot. Nothing is invented. */
-export function buildSteps(o: { detection: Detection; name: string; room: string; lang: Lang; links?: SpaceLink[]; from?: string | null }): Step[] {
+export function buildSteps(o: { detection: Detection; name: string; room: string; lang: Lang; links?: SpaceLink[]; from?: string | null; side?: Phrase | null }): Step[] {
   const { detection: d, name, room, lang } = o, s = spokenLang(lang), steps: Step[] = [];
   const add = (kind: Step["kind"], f: (l: Lang) => string, box: Box | null, photoId: string | null = d.photo_id) => steps.push({ kind, text: f(lang), speech: f(s), box, photoId });
   const path = o.from && o.from !== d.space_id ? route(o.links ?? [], o.from, d.space_id) : null;
@@ -24,7 +24,8 @@ export function buildSteps(o: { detection: Detection; name: string; room: string
     for (const h of lines) add("path", () => h, null, null);
   }
   add("room", (l) => ({ en: `${name} was last seen in ${room}. Go there.`, hi: `${name} को आख़िरी बार ${room} में देखा गया था। वहां जाइए।`, hinglish: `${name} ko aakhri baar ${room} mein dekha gaya tha. Wahan jaiye.` })[l], null);
-  if (d.area) add("area", (l) => ({ en: `Look here: ${phrase(d.area, l)}.`, hi: `यहां देखिए: ${phrase(d.area, l)}।`, hinglish: `Yahan dekhiye: ${phrase(d.area, l)}.` })[l], d.area_box);
+  const look = d.area ?? o.side; // the furniture if known, else the side of the room the user chose for the photo
+  if (look) add("area", (l) => ({ en: `Look here: ${phrase(look, l)}.`, hi: `यहां देखिए: ${phrase(look, l)}।`, hinglish: `Yahan dekhiye: ${phrase(look, l)}.` })[l], d.area ? d.area_box : null);
   const spot: Phrase | null = d.spot;
   add("spot", (l) => spot
     ? ({ en: `It is right here: ${phrase(spot, l)}.`, hi: `यहां है: ${phrase(spot, l)}।`, hinglish: `Yahan hai: ${phrase(spot, l)}.` })[l]

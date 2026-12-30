@@ -1,6 +1,8 @@
 import type { Detection, Item, Sighting } from "./types";
 import { concept, contentWords, words } from "./words";
 
+/** Photos of one room from several sides, taken together, show the same thing more than once. The clearest view wins. */
+const SAME_VISIT = 3 * 60_000;
 export type Hit = { detection: Detection; item: Item | null; score: number };
 const set = (d: Detection) => new Set([d.label, d.label_hi, ...d.synonyms].flatMap(words).map(concept));
 const byNewest = (a: { detection: Detection }, b: { detection: Detection }) => Date.parse(b.detection.seen_at) - Date.parse(a.detection.seen_at);
@@ -47,13 +49,15 @@ export function search(query: string[], detections: Detection[], items: Item[], 
   hits = hits.filter((h) => h.score === best).sort(byNewest);
 
   // The same label in an older photo of the same room is most likely the same thing seen earlier.
-  const newestPhoto = new Map<string, string>();
+  const shown = new Map<string, Hit>();
   const group = (h: Hit) => (h.item ? `item:${h.item.id}` : `${h.detection.space_id}:${words(h.detection.label).map(concept).join(" ")}`);
-  const now: Hit[] = [], older: Hit[] = [];
+  const newest = new Map<string, number>(), clear = (h: Hit) => h.detection.confidence * 10 + Math.min(1, h.detection.w * h.detection.h * 10);
   for (const h of hits) {
-    const g = group(h);
-    if (!newestPhoto.has(g)) newestPhoto.set(g, h.detection.photo_id);
-    (newestPhoto.get(g) === h.detection.photo_id ? now : older).push(h);
+    const g = group(h), t = Date.parse(h.detection.seen_at), top = shown.get(g);
+    if (!top) { shown.set(g, h); newest.set(g, t); }
+    else if (newest.get(g)! - t <= SAME_VISIT && clear(h) > clear(top)) shown.set(g, h);
   }
+  const now: Hit[] = [], older: Hit[] = [];
+  for (const h of hits) (shown.get(group(h))!.detection.photo_id === h.detection.photo_id ? now : older).push(h);
   return { hits: now, older };
 }

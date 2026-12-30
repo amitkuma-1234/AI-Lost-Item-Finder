@@ -4,13 +4,17 @@
 
 **Lost Items. Found Intelligently.** Photograph your rooms, then ask "Meri car ki key kahan hai?" in Hindi, English or Hinglish. Blifark shows the photo, boxes the key, says where it was last seen and guides you there.
 
+**How it is organised:** a *place* (Home, Office) holds *rooms* (kitchen, hall, bathroom), and a room holds as many photos as you like, sorted by side: front, left, right, up and down. Search everywhere, or open a place or room and search only there, by voice or by typing. To fill a room quickly, use **Scan this room**: press Start and walk slowly, and the camera takes a photo of each new view by itself, up to 30. You check the photos before they are saved.
+
 Built with Next.js 16, TypeScript, Tailwind 4, Supabase, and a swappable vision AI (Claude or Gemini). See [docs/PLAN.md](docs/PLAN.md) for phases and decisions.
 
 <p align="center"><img src="docs/screenshots/desktop.png" width="98%" alt="Landing page"></p>
 
 <p align="center"><img src="docs/screenshots/home.png" width="24%" alt="Ask by voice"> <img src="docs/screenshots/found.png" width="24%" alt="Boxed result"> <img src="docs/screenshots/guide.png" width="24%" alt="Guided step"> <img src="docs/screenshots/moved.png" width="24%" alt="Confirming a moved item"> </p>
 
-Screenshots use a drawn test photo and the test AI server.
+<p align="center"><img src="docs/screenshots/places.png" width="24%" alt="Places with their rooms"> <img src="docs/screenshots/search-in-home.png" width="24%" alt="Searching inside one place"> <img src="docs/screenshots/scan.png" width="24%" alt="Room scan taking photos by itself"> <img src="docs/screenshots/scan-review.png" width="24%" alt="Checking the scan before saving"></p>
+
+Screenshots use a drawn test photo, a drawn test camera and the test AI server.
 
 ## Set up
 
@@ -67,6 +71,8 @@ GitHub runs the first two, plus lint and type checks, on every push.
 - Voice input depends on the browser. Chrome and Edge support it, Firefox does not; typing always works. Chrome sends audio to Google's speech service.
 - "Left" and "right" are as seen in the photo, not from where you stand.
 - Many keys look alike. When nothing sets two apart, Blifark asks instead of guessing.
+- Room scan has been tested with a drawn camera picture, not yet on a real phone. The ring that shows which directions you have covered needs a motion sensor; without one the scan still works. It cannot know that a whole room is covered, so check the photos at the end.
+- Each account can have 60 photos checked per hour, so two full scans use up an hour.
 - Live look checks a frame about every 4 seconds, so its box can lag behind a moving camera.
 - Dates and times are always shown in India time.
 - Search covers the newest 8,000 detected things per person.

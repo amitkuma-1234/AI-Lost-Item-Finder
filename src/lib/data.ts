@@ -1,5 +1,5 @@
 import "server-only";
-import type { Detection, Item, Photo, Sighting, Space, SpaceLink } from "./types";
+import type { Container, Detection, Item, Photo, Sighting, Space, SpaceLink } from "./types";
 import type { Db } from "./supabase/server";
 
 const PAGE = 1000, MAX = 8000;
@@ -16,8 +16,10 @@ async function all<T>(query: (from: number, to: number) => PromiseLike<{ data: u
   return out;
 }
 const DET = "id,photo_id,space_id,label,label_hi,synonyms,appearance,x,y,w,h,area,area_box,spot,confidence,source,seen_at";
-const PHOTO = "id,space_id,owner_id,path,width,height,taken_at,status,error";
-export const getSpaces = (db: Db) => all<Space>((a, b) => db.from("spaces").select("id,owner_id,name,kind,created_at").order("created_at").order("id").range(a, b));
+const PHOTO = "id,space_id,owner_id,path,width,height,taken_at,status,error,angle";
+export const getSpaces = (db: Db) => all<Space>((a, b) => db.from("spaces").select("id,owner_id,container_id,name,kind,created_at").order("created_at").order("id").range(a, b));
+/** Only the user's own. Rooms shared by others arrive without their container. */
+export const getContainers = (db: Db) => all<Container>((a, b) => db.from("containers").select("id,name").order("created_at").order("id").range(a, b));
 export const getPhotos = (db: Db, spaceId?: string) => all<Photo>((a, b) => {
   const q = db.from("photos").select(PHOTO).order("taken_at", { ascending: false }).order("id").range(a, b);
   return spaceId ? q.eq("space_id", spaceId) : q;

@@ -21,5 +21,12 @@ export async function upload(page: Page, size: keyof typeof KEY | string, taken:
   await page.getByTestId("file").setInputFiles({ name: `${size}.jpg`, mimeType: "image/jpeg", buffer: await photo(w, h, KEY[size] ?? [100, 100], taken) });
   await expect(page.getByText(done).first()).toBeVisible({ timeout: 30_000 });
 }
-export async function addSpace(page: Page, name: string) { await page.goto("/spaces"); await page.getByRole("button", { name, exact: true }).click(); await page.getByRole("link", { name: new RegExp(name) }).click(); await page.waitForURL(/spaces\/[0-9a-f-]{36}/); return page.url().split("/").pop()!; }
+/** Opens a place, or makes it, and adds a room to it. Ends on the room's page. */
+export async function addSpace(page: Page, name: string, place = "Home") {
+  await page.goto("/spaces"); await expect(page.getByRole("heading", { name: "Your places" })).toBeVisible();
+  const box = page.getByTestId("container").filter({ has: page.getByRole("heading", { name: place, exact: true }) });
+  if (await box.count()) await box.click(); else await page.getByRole("button", { name: place, exact: true }).click();
+  await page.waitForURL(/containers\/[0-9a-f-]{36}/); await page.getByLabel("Room name").fill(name); await page.locator("form", { has: page.getByLabel("Room name") }).getByRole("button", { name: "Add" }).click();
+  await page.getByRole("link", { name: new RegExp(name) }).click(); await page.waitForURL(/spaces\/[0-9a-f-]{36}/); return page.url().split("/").pop()!;
+}
 export async function ask(page: Page, text: string) { await page.getByLabel("Your question").fill(text); await page.getByRole("button", { name: "Ask", exact: true }).click(); }

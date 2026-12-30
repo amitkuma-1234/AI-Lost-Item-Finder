@@ -18,9 +18,9 @@ export function when(iso: string, lang: Lang, now = new Date(), tz = TZ): string
 type Said = { answer: string; speech: string };
 const both = (f: (l: Lang) => string, lang: Lang): Said => ({ answer: f(lang), speech: f(spokenLang(lang)) });
 
-export function describe(d: Detection, name: string, room: string, lang: Lang, now?: Date): Said {
+export function describe(d: Detection, name: string, room: string, lang: Lang, now?: Date, side?: Phrase | null): Said {
   return both((l) => {
-    const place = [phrase(d.area, l), phrase(d.spot, l)].filter(Boolean).join(", "), w = when(d.seen_at, l, now);
+    const place = [phrase(side ?? null, l), phrase(d.area, l), phrase(d.spot, l)].filter(Boolean).join(", "), w = when(d.seen_at, l, now);
     if (l === "en") return `${name} was last seen in ${room}${place && `: ${place}`}. Photo from ${w}.`;
     if (l === "hi") return `${name} को आख़िरी बार ${room} में देखा गया${place && `: ${place}`}। फ़ोटो: ${w}।`;
     return `${name} last seen: ${room} mein${place && `, ${place}`}. Photo: ${w}.`;
@@ -32,10 +32,14 @@ export const missing = (what: string, stale: string | null, lang: Lang) => both(
   hi: `${what} को अभी किसी फ़ोटो में नहीं देखा गया।${stale ? ` ${stale} की एक नई फ़ोटो लीजिए।` : " जहां आप इसे रखते हैं, वहां की फ़ोटो जोड़िए।"}`,
   hinglish: `${what} ko abhi kisi photo mein nahi dekha gaya.${stale ? ` ${stale} ki ek nayi photo lijiye.` : " Jahan aap ise rakhte hain, wahan ki photo add kijiye."}`,
 })[l], lang);
+/** Not in the chosen place, but seen somewhere else. */
+export const elsewhere = (what: string, place: string, lang: Lang) => both((l) => ({
+  en: `I can't see ${what} in ${place}, but I saw it somewhere else.`, hi: `${what} को ${place} में नहीं देखा गया, लेकिन दूसरी जगह देखा गया है।`, hinglish: `${what} ko ${place} mein nahi dekha gaya, lekin doosri jagah dekha gaya hai.`,
+})[l], lang);
 export const say = (key: keyof typeof LINES, lang: Lang) => both((l) => LINES[key][l], lang);
 const LINES = {
   empty: { en: "Tell me what you are looking for.", hi: "बताइए, क्या ढूंढना है?", hinglish: "Bataiye, kya dhoondhna hai?" },
-  noPhotos: { en: "There are no photos to search yet. Add one from Spaces.", hi: "अभी कोई फ़ोटो नहीं है। Spaces में जाकर एक फ़ोटो जोड़िए।", hinglish: "Abhi koi photo nahi hai. Spaces mein jaakar ek photo add kijiye." },
+  noPhotos: { en: "There are no photos to search yet. Add one from Places.", hi: "अभी कोई फ़ोटो नहीं है। Places में जाकर एक फ़ोटो जोड़िए।", hinglish: "Abhi koi photo nahi hai. Places mein jaakar ek photo add kijiye." },
   found: { en: "Great! Glad you found it.", hi: "बहुत बढ़िया! आपकी चीज़ मिल गई।", hinglish: "Bahut badhiya! Aapki cheez mil gayi." },
   noOlder: { en: "I have no older place for it. Please take a new photo.", hi: "इसकी कोई पुरानी जगह नहीं है। एक नई फ़ोटो लीजिए।", hinglish: "Iski koi purani jagah nahi hai. Ek nayi photo lijiye." },
   older: { en: "Here is where it was seen before that.", hi: "उससे पहले इसे यहां देखा गया था।", hinglish: "Usse pehle ise yahan dekha gaya tha." },

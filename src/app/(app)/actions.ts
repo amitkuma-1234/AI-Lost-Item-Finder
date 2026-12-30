@@ -21,7 +21,13 @@ async function change(run: (db: Db, userId: string) => Promise<{ error: { messag
     return {};
   } catch (e) { console.error(e); return { error: "That could not be saved. Please try again." }; }
 }
-export async function addSpace(name: string, kind: string) { return change((db) => { const n = name.trim().slice(0, 40); return n ? db.from("spaces").insert({ name: n, kind: z.enum(KINDS).catch("other").parse(kind) }).then((r) => r) as Promise<{ error: { message: string } | null }> : Promise.reject(new Error("empty")); }); }
+const title = z.string().trim().min(1).max(40);
+export async function addContainer(name: string) {
+  return change(async (db) => { const { data, error } = await db.from("containers").insert({ name: title.parse(name) }).select("id").single(); if (error) return { error }; revalidatePath("/", "layout"); return data.id as string; });
+}
+export async function renameContainer(id: string, name: string) { return change(async (db) => db.from("containers").update({ name: title.parse(name) }).eq("id", uuid.parse(id))); }
+export async function addSpace(name: string, kind: string, container: string) { return change(async (db) => db.from("spaces").insert({ name: title.parse(name), kind: z.enum(KINDS).catch("other").parse(kind), container_id: uuid.parse(container) })); }
+export async function moveSpace(id: string, container: string) { return change(async (db) => db.from("spaces").update({ container_id: uuid.parse(container) }).eq("id", uuid.parse(id))); }
 export async function renameSpace(id: string, name: string) { return change(async (db) => db.from("spaces").update({ name: z.string().trim().min(1).max(40).parse(name) }).eq("id", uuid.parse(id))); }
 export async function removePhoto(id: string) {
   return change(async (db) => {
@@ -32,18 +38,30 @@ export async function removePhoto(id: string) {
     return db.storage.from("photos").remove([data.path as string]);
   });
 }
-export async function removeSpace(id: string): Promise<Result> {
+/** Files first, then rows, so that no file is left behind without an owner. */
+async function deleteRoom(db: Db, id: string): Promise<{ error: { message: string } | null }> {
+  for (;;) {
+    const { data, error } = await db.from("photos").select("path").eq("space_id", id).limit(500);
+    if (error) return { error };
+    if (!data.length) break;
+    const files = await db.storage.from("photos").remove(data.map((p) => p.path as string));
+    if (files.error) return files;
+    const rows = await db.from("photos").delete().in("path", data.map((p) => p.path));
+    if (rows.error) return rows;
+  }
+  return db.from("spaces").delete().eq("id", id);
+}
+export async function removeSpace(id: string, container: string): Promise<Result> {
+  const r = await change(async (db) => deleteRoom(db, uuid.parse(id)));
+  if (!r.error) redirect(`/containers/${uuid.parse(container)}`);
+  return r;
+}
+export async function removeContainer(id: string): Promise<Result> {
   const r = await change(async (db) => {
-    for (;;) {
-      const { data, error } = await db.from("photos").select("path").eq("space_id", uuid.parse(id)).limit(500);
-      if (error) return { error };
-      if (!data.length) break;
-      const files = await db.storage.from("photos").remove(data.map((p) => p.path as string));
-      if (files.error) return files;
-      const rows = await db.from("photos").delete().in("path", data.map((p) => p.path));
-      if (rows.error) return rows;
-    }
-    return db.from("spaces").delete().eq("id", id);
+    const { data, error } = await db.from("spaces").select("id").eq("container_id", uuid.parse(id));
+    if (error) return { error };
+    for (const s of data) { const gone = await deleteRoom(db, s.id as string); if (gone.error) return gone; }
+    return db.from("containers").delete().eq("id", id);
   });
   if (!r.error) redirect("/spaces");
   return r;

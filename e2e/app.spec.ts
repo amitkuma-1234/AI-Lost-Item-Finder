@@ -12,7 +12,7 @@ test("find, name, guide, move, confirm", async ({ page }) => {
   });
   if (SHOTS) { await page.goto("/"); await page.waitForTimeout(2500); await page.screenshot(shot("landing")); }
   await signup(page, "Asha");
-  await expect(page.getByText("Show me your home first")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Show me your home first" })).toBeVisible();
   await addSpace(page, "Bedroom");
   await upload(page, "1000x750", "2026:12:20 10:00:00", /2 things found/);
   await page.goto("/home"); await expect(page.getByRole("button", { name: "Ask by voice" })).toBeVisible(); if (SHOTS) await page.screenshot(shot("home"));
@@ -62,7 +62,7 @@ test("home map, correction by hand, light mode", async ({ page }) => {
   if (SHOTS) await page.screenshot(shot("editor"));
   await page.goto("/home"); await ask(page, "mera batua kahan hai"); await expect(page.getByTestId("match")).toContainText("wallet");
   await page.getByRole("link", { name: "Take me there" }).click(); await page.getByLabel("I am in").selectOption({ label: "Kitchen" }); await expect(page.getByTestId("step")).toHaveText("Kitchen se right mein");
-  await page.goto("/settings"); await page.getByRole("button", { name: "Light", exact: true }).click(); await page.goto("/spaces"); await expect(page.locator("html")).toHaveAttribute("data-theme", "light"); await expect(page.getByRole("heading", { name: "Your spaces" })).toBeVisible(); await page.waitForTimeout(800); if (SHOTS) await page.screenshot(shot("light"));
+  await page.goto("/settings"); await page.getByRole("button", { name: "Light", exact: true }).click(); await page.goto("/spaces"); await expect(page.locator("html")).toHaveAttribute("data-theme", "light"); await expect(page.getByRole("heading", { name: "Your places" })).toBeVisible(); await page.waitForTimeout(800); if (SHOTS) await page.screenshot(shot("light"));
 });
 
 test("privacy, sharing, reset and deletion", async ({ browser }) => {
@@ -85,8 +85,8 @@ test("privacy, sharing, reset and deletion", async ({ browser }) => {
   const file = Buffer.from(await (await db.storage.from("photos").download(path)).data!.arrayBuffer());
   expect(file.includes("Exif")).toBe(false); expect(file.includes("GPS-MARKER")).toBe(false);
 
-  await a.getByRole("button", { name: "Invite family to this space" }).click(); const link = await a.getByLabel("Invite link").inputValue();
-  await b.goto(link); await b.getByRole("button", { name: "Join this space" }).click(); await b.waitForURL(/spaces\//); await expect(b.getByText("Shared with you")).toBeVisible();
+  await a.getByRole("button", { name: "Invite family to this room" }).click(); const link = await a.getByLabel("Invite link").inputValue();
+  await b.goto(link); await b.getByRole("button", { name: "Join this room" }).click(); await b.waitForURL(/spaces\//); await expect(b.getByText("Shared with you")).toBeVisible();
   await a.reload(); await a.getByRole("button", { name: "Remove" }).click(); await expect(a.getByRole("button", { name: "Remove" })).toHaveCount(0);
   await b.goto(`/spaces/${space}`); await expect(b.getByText("We could not find that page")).toBeVisible();
 
@@ -107,9 +107,45 @@ test("live look and room scan with a camera", async ({ page }) => {
   await expect(page.getByText("I can see the table. Look near it.")).toBeVisible({ timeout: 15_000 }); // landmark first
   await expect(page.getByText("Look, here it is!")).toBeVisible({ timeout: 15_000 }); // then the item, and it stops spending
   await expect(page.getByRole("button", { name: "Look again" })).toBeVisible();
-  await page.goto(`/spaces/${id}`); await page.getByRole("button", { name: "Scan the whole room" }).click(); await page.getByRole("button", { name: "Start scan" }).click();
-  await expect(page.getByText("Photo 2 of 8")).toBeVisible(); await page.getByRole("button", { name: "Finish now" }).click();
-  await expect(page.getByText("All done.")).toBeVisible({ timeout: 20_000 }); await expect(page.getByText("0 things found")).toHaveCount(2);
+  // A room scan. The stand-in camera shows one view for a moment, then turns to the next one.
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      const c = document.createElement("canvas"); c.width = 960; c.height = 720; const g = c.getContext("2d")!; let t = 0;
+      setInterval(() => { t++; const view = Math.min(3, Math.floor(t / 30)); for (let i = 0; i < 8; i++) { g.fillStyle = `hsl(${view * 80 + i * 40} 60% ${(i * 3 + view * 5) % 8 * 11 + 8}%)`; g.fillRect(i * 120, 0, 120, 720); }
+        window.dispatchEvent(new DeviceOrientationEvent("deviceorientation", { alpha: 350 - view * 60, beta: 90, gamma: 0 })); }, 50);
+      return c.captureStream(20);
+    };
+  });
+  await page.goto(`/spaces/${id}`); await page.getByRole("button", { name: /Scan this room/ }).click(); if (SHOTS) { await page.waitForTimeout(800); await page.screenshot(shot("scan-start")); }
+  await page.getByRole("button", { name: "Start scan" }).click(); await expect(page.getByTestId("scan-count")).toHaveText("4 of 30 photos", { timeout: 15_000 });
+  await expect(page.getByRole("img", { name: "4 of 12 directions seen" })).toBeVisible(); if (SHOTS) await page.screenshot(shot("scan"));
+  await page.waitForTimeout(1500); await expect(page.getByTestId("scan-count")).toHaveText("4 of 30 photos"); // standing still takes no more
+  await page.getByRole("button", { name: "Finish" }).click(); await expect(page.getByRole("heading", { name: "4 photos of Bedroom" })).toBeVisible(); await page.getByRole("button", { name: "Photo 2", exact: true }).click(); if (SHOTS) await page.screenshot(shot("scan-review"));
+  await page.getByRole("button", { name: "Save 3 photos" }).click();
+  await expect(page.getByText("All done.")).toBeVisible({ timeout: 20_000 }); await expect(page.getByText("0 things found")).toHaveCount(3); await expect(page.locator('a[href^="/photos/"]')).toHaveCount(4);
+});
+
+test("places, rooms, sides, and searching in one place", async ({ page }) => {
+  test.setTimeout(120_000);
+  await signup(page, "Amit"); const room = await addSpace(page, "Amit Room");
+  await page.getByRole("button", { name: "Left", exact: true }).click(); await upload(page, "1000x750", "2026:12:20 10:00:00", /2 things found/);
+  await expect(page.getByRole("button", { name: "Left 1" })).toBeVisible(); await expect(page.locator('a[href^="/photos/"]').first()).toContainText("Left");
+  await page.getByRole("button", { name: "Take photos" }).click(); const cam = page.getByRole("dialog"); await cam.getByRole("button", { name: "Up", exact: true }).click(); // the camera, with sides
+  await cam.getByRole("button", { name: "Take photo", exact: true }).click(); await expect(cam.getByText("1 photo added")).toBeVisible(); await cam.getByRole("button", { name: "Take photo", exact: true }).click(); await expect(cam.getByRole("button", { name: "Up 2" })).toBeVisible();
+  await cam.getByRole("button", { name: "Done" }).click(); await expect(page.getByText("All done.")).toBeVisible({ timeout: 20_000 }); if (SHOTS) await page.screenshot({ ...shot("room"), fullPage: true });
+  await addSpace(page, "Cabin", "Office"); await upload(page, "900x700", "2026:12:24 10:00:00", /1 thing found/);
+
+  await page.goto("/spaces"); await expect(page.getByTestId("container")).toHaveCount(2); await expect(page.getByTestId("container").first()).toContainText("1 room, 3 photos"); await page.waitForTimeout(800); if (SHOTS) await page.screenshot(shot("places"));
+  await page.getByTestId("container").first().click(); await expect(page.getByRole("heading", { name: "Find something in Home" })).toBeVisible(); // inside Home only Home is searched
+  await ask(page, "meri key kahan hai"); await expect(page.getByTestId("answer")).toContainText("Home, Amit Room mein, left side, lakdi ki table par"); await expect(page.getByTestId("match")).toHaveCount(1); await page.waitForTimeout(1200); if (SHOTS) await page.screenshot(shot("search-in-home"));
+  await ask(page, "office mein meri key kahan hai"); await expect(page.getByTestId("answer")).toContainText("Office, Cabin mein"); // a place said aloud wins
+  await page.goto("/home"); await page.getByRole("button", { name: "Office", exact: true }).click(); await ask(page, "laptop kahan hai"); await expect(page.getByTestId("answer")).toContainText("Laptop ko Office mein nahi dekha gaya, lekin doosri jagah");
+  await ask(page, "mera passport kahan hai"); await expect(page.getByTestId("answer")).toContainText("Cabin ki ek nayi photo");
+  await page.getByRole("button", { name: "Everywhere" }).click(); await ask(page, "meri key kahan hai"); await expect(page.getByTestId("match")).toHaveCount(2);
+
+  await page.goto(`/spaces/${room}`); await page.getByLabel("This room is in").selectOption({ label: "Office" }); await expect(page.getByRole("link", { name: "Back to Office" })).toBeVisible();
+  await page.getByRole("link", { name: "Back to Office" }).click(); await page.getByRole("button", { name: "Delete place" }).click(); await page.getByRole("button", { name: "Yes, delete place" }).click(); await page.waitForURL("**/spaces");
+  await expect(page.getByTestId("container")).toHaveCount(1); await expect(page.getByTestId("container")).toContainText("No rooms, no photos");
 });
 
 test("public pages work without an account, on phone and desktop", async ({ page, request }) => {
