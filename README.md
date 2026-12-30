@@ -6,6 +6,8 @@
 
 **How it answers:** it says and writes the room, the date of the photo, which way to look and the exact spot, and boxes the thing in the photo. **Take me there** shows the same way one step at a time. All of it comes from the photo, never from a guess. You can go on asking: "what is beside it?", "is it open?", "what is on the table?", "bedroom mein kya kya hai". When something is not found, the three newest photos are looked at again closely for that one thing. Questions in Hindi script are answered in Hindi; English and Hinglish are answered in English, unless you choose a language in Settings.
 
+**It also counts and understands descriptions:** "How many shampoo bottles are in the bathroom?" gives the number and where they are, and says which ones it is not sure about. "Something round that glows" or "I need something to make tea" finds the thing without its name.
+
 **How it is organised:** a *place* (Home, Office) holds *rooms* (kitchen, hall, bathroom), and a room holds as many photos as you like, sorted by side: front, left, right, up and down. Search everywhere, or open a place or room and search only there, by voice or by typing. To fill a room quickly, use **Scan this room**: press Start and walk slowly, and the camera takes a photo of each new view by itself, up to 30. You check the photos before they are saved.
 
 Built with Next.js 16, TypeScript, Tailwind 4, Supabase, and a swappable vision AI (Claude or Gemini). See [docs/PLAN.md](docs/PLAN.md) for phases and decisions.

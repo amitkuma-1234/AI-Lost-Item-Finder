@@ -3,7 +3,9 @@ import { tidy } from "@/lib/ai/local";
 import { besideIt, whatIsIn, whereIs } from "@/lib/navigation";
 import type { Detection } from "@/lib/types";
 import { search } from "@/lib/search";
-import { contentWords, parseIntent } from "@/lib/words";
+import { counted } from "@/lib/answers";
+import { scopeOf } from "@/lib/rooms";
+import { contentWords, describes, oneOf, parseIntent } from "@/lib/words";
 
 const det = (id: string, label: string, x: number, y: number, o: Partial<Detection> = {}): Detection => ({ id, photo_id: "p", space_id: "s", label, label_hi: "", synonyms: [], appearance: "", x, y, w: 0.1, h: 0.1, area: null, area_box: null, spot: null, confidence: 0.9, source: "ai", seen_at: "2026-12-20T10:00:00Z", ...o });
 const now = new Date("2026-12-20T12:00:00Z"), bed = { en: "on the bed", hi: "बिस्तर पर", hinglish: "bed par" };
@@ -50,4 +52,32 @@ it("the same words for surface and neighbours are said once", () => {
 it("a spice rack is not mixed up with a towel rack", () => {
   const spice = det("7", "spice rack", 0.7, 0.4, { label_hi: "मसाला रैक" }), towel = det("8", "towel rack", 0.2, 0.4, { label_hi: "तौलिया रैक", space_id: "b" });
   for (const q of ["मसाले का रैक कहाँ है?", "masale ka rack kahan hai", "where is the spice rack"]) expect(search(contentWords(q), [spice, towel], [], []).hits.map((h) => h.detection.id), q).toEqual(["7"]);
+});
+
+describe("counting and describing", () => {
+  it("counting is understood in three languages", () => {
+    for (const q of ["How many shampoo bottles are in the bathroom?", "bathroom me kitne shampu ki botel hai", "बाथरूम में शैंपू की कितनी बोतलें हैं?"]) expect(parseIntent(q).type, q).toBe("count");
+    expect(parseIntent("how many laptops are there")).toEqual({ type: "count", words: ["laptop"] });
+  });
+  it("a description, a wish and a name are told apart", () => {
+    for (const q of ["Find something small and black", "woh neeli gol cheez kahan hai", "jisse chai banate hain", "मुझे चाय बनानी है", "I need that thing used to clean the floor", "where is that small black object"]) expect(describes(q), q).toBe(true);
+    for (const q of ["meri car ki key kahan hai", "where is my laptop", "मेरा चश्मा कहां है"]) expect(describes(q), q).toBe(false);
+  });
+  it("follow-ups: the blue one, cannot find it, anything under the bed, how it looks", () => {
+    expect(oneOf("where is the blue one?")).toBe(true); expect(oneOf("neela wala kahan hai?")).toBe(true); expect(oneOf("where is my phone")).toBe(false);
+    expect(parseIntent("I cannot find it").type).toBe("not_there"); expect(parseIntent("I can't find my key").type).toBe("find");
+    expect(parseIntent("Is there anything under my bed?")).toEqual({ type: "about", words: ["bed"] }); expect(parseIntent("laptop kaisa dikhta hai")).toEqual({ type: "about", words: ["laptop"] });
+    expect(parseIntent("bed ke neeche kya hai")).toEqual({ type: "about", words: ["bed"] });
+  });
+  it("one wrong letter in a room name is forgiven, another room is not taken", () => {
+    const rooms = [{ id: "1", name: "Bedroom" }, { id: "2", name: "Bathroom" }];
+    expect(scopeOf("badroom me kitne pillow hai", rooms)?.name).toBe("Bedroom"); expect(scopeOf("bathroom me kitne pillow hai", rooms)?.name).toBe("Bathroom"); expect(scopeOf("बाथरूम में शैंपू की कितनी बोतलें हैं?", rooms)?.name).toBe("Bathroom"); expect(scopeOf("बेडरूम में मेरी चाबी कहां है", rooms)?.name).toBe("Bedroom"); expect(scopeOf("storeroom me kitne box hai", rooms)).toBeNull();
+  });
+  it("the count names places, hidden and unsure ones", () => {
+    const shelf = { en: "on the shelf", hi: "शेल्फ पर", hinglish: "shelf par" }, sink = { en: "near the sink", hi: "सिंक के पास", hinglish: "sink ke paas" }, t = (where: typeof shelf, o = {}) => ({ where, sure: true, hidden: false, ...o });
+    const base = { name: { en: "shampoo bottles", hi: "शैंपू की बोतलें", hinglish: "shampoo ki bottles" }, room: "Bathroom", photos: 1, seenAt: "2026-12-20T10:00:00Z", now, lang: "en" as const };
+    expect(counted({ ...base, things: [t(shelf), t(shelf), t(sink, { hidden: true }), t(sink, { sure: false })] }).answer).toContain("I can see 3 shampoo bottles in Bathroom: 2 on the shelf, 1 near the sink. 1 of them is partly hidden. There may be 1 more, but I can't be sure");
+    expect(counted({ ...base, things: [] }).answer).toContain("I can't clearly see any shampoo bottles in Bathroom.");
+    expect(counted({ ...base, lang: "hi", things: [t(shelf)] }).answer).toContain("Bathroom में गिनती: 1 शैंपू की बोतलें (शेल्फ पर)");
+  });
 });

@@ -40,7 +40,7 @@ export async function detect(img: Img, room: string, wanted?: string): Promise<F
   if (isLocal()) return localDetect(img, hasGroq() ? await nameThings(img, RULES).catch((e) => { if (e instanceof AiError && e.code === "limit") throw e; console.error("names", e); return []; }) : []);
   const p = provider();
   const task = wanted
-    ? `Someone cannot find this: ${JSON.stringify(wanted)} (English, Hindi or Hinglish). Search section by section, behind and under other objects, in open containers and on shelves. List only that object, and only if you clearly see it or a part of it that can be nothing else. A similar object is not enough.`
+    ? `Someone cannot find this: ${JSON.stringify(wanted)} (English, Hindi or Hinglish; it may be a description by look or use instead of a name). Search section by section, behind and under other objects, in open containers and on shelves. List only that object, and only if you clearly see it or a part of it that can be nothing else. A similar object is not enough.`
     : `Go over the whole photo: left, middle, right, top, bottom, the corners, the background, shelves, open containers, and things partly hidden behind or under others.
 List every separate object you can see: first what gets lost (keys, wallets, glasses, phones, chargers, remotes, books, documents, bags, medicine, tools, clothes, bottles and similar), then everything else, also appliances, fittings and furniture such as a gas stove, chimney, rack, fan, sink, bed or table. Small, partly hidden and cluttered objects matter most. Give each object its own entry, even when several are the same kind. Skip bare walls, floors and people. At most 40 objects, the most losable first.`;
   const out = await p.ask(DetectSchema, `${wanted ? "You search a photo for one lost object" : "You catalogue household objects so people can find lost things"}. ${RULES}`, [img, `Photo of the room "${room}", ${img.width}x${img.height} pixels.
@@ -71,13 +71,35 @@ export async function compare(known: Img, fresh: Img, about: string): Promise<Ve
   return provider().ask(z.object({ same: z.enum(["yes", "no", "unsure"]), confidence: z.number() }), system, ["Known object:", known, "Object in a newer photo:", fresh, question], "low");
 }
 
-/** Understands unusual wording. May only return labels that already exist. */
-export async function interpret(query: string, labels: string[]): Promise<string[]> {
+/** Understands unusual wording, descriptions and wishes. Returns positions in the given list, best first, so nothing can be made up. */
+export async function interpret(query: string, things: string[]): Promise<number[]> {
   if (isLocal() && !hasGroq()) return [];
-  const list = labels.slice(0, 300), system = `You map a request in Hindi, English or Hinglish to known object labels. ${RULES}`;
-  const question = `Request: ${JSON.stringify(query.slice(0, 300))}\nLabels:\n${list.map((l, i) => `${i}: ${l}`).join("\n")}\nReturn the numbers of labels that name the object asked for, also when the request only describes it. Return an empty list if none does. Do not return merely related objects.`;
-  const picked = isLocal() ? await groqPick(system, question) : (await provider().ask(z.object({ matches: z.array(z.number()) }), system, [question], "low")).matches;
-  return [...new Set(picked)].map((i) => list[i]).filter(Boolean);
+  const list = things.slice(0, 300), system = `You map a request in Hindi, English or Hinglish to known objects. ${RULES}`;
+  const question = `Request: ${JSON.stringify(query.slice(0, 300))}\nObjects seen in the person's home (name; look; place):\n${list.map((l, i) => `${i}: ${l}`).join("\n")}
+Return the numbers of the objects the person means, best first.
+- They may not know the name: work it out from colour, shape, size, material, place or use. Check every detail they give against the look and place of the object. fits: "all" if each detail is stated there or plainly true of such an object; "some" if a detail is missing or contradicted (a lamp does not fit "with a green light" unless a green light is mentioned). Return every object that fits equally well.
+- They may only say what they want to do ("I want to make tea"): return the objects that are directly needed for it, at most 4.
+- For a plain name, fits is "all" when it is the same kind of thing.
+- Return an empty list if nothing fits. Do not return merely related objects.`;
+  const picked = isLocal() ? await groqPick(system, question) : (await provider().ask(z.object({ matches: z.array(z.object({ number: z.number(), fits: z.enum(["all", "some"]) })) }), system, [question], "low")).matches.filter((m) => m.fits === "all").map((m) => m.number);
+  return [...new Set(picked)].filter((i) => i in list);
+}
+
+export type Counted = { photo: number; box: Box | null; where: Phrase; sure: boolean; hidden: boolean };
+/** Counts one kind of thing. Every single one has to be pointed out, because a bare number from an AI is often wrong. */
+export async function countThings(photos: { img: Img; room: string }[], question: string): Promise<{ name: Phrase; things: Counted[] }> {
+  const pointer = isLocal() ? null : provider(), schema = z.object({ name: phrase, objects: z.array(z.object({ photo: z.number(), box_2d: box, where: phrase, sure: z.boolean(), partly_hidden: z.boolean(), seen_before: z.boolean() })) });
+  const parts = [...photos.flatMap((p, i) => [`Photo ${i + 1}, room "${p.room}":`, p.img]), `Question: ${JSON.stringify(question.slice(0, 300))} (English, Hindi or Hinglish, spelling may be off).
+Find every single object of the kind asked for, also small, partly hidden and similar looking ones, and list each one on its own. Go section by section. Use labels, shape and colour to tell kinds apart.
+- name: the kind asked for, as said after a number above one, lower case: en "shampoo bottles", hi "शैंपू की बोतलें", hinglish "shampoo ki bottles".
+- photo: number of the photo. ${pointer?.boxFormat ?? "box_2d is [xmin, ymin, xmax, ymax] normalized to 0-1000."}
+- where: the surface it is on, at most 6 words, lower case: en "on the glass shelf", hi "कांच की शेल्फ पर", hinglish "glass shelf par".
+- sure: true only if you can tell that it is of this kind. Also list, with sure false, every object that could well be one but cannot be told for certain, for example a similar bottle that may hold shampoo, body wash or lotion. Leave out what is clearly something else.
+- partly_hidden: true if a good part of it is covered by something else or cut off by the edge of the photo.
+- seen_before: true if this same object is already listed from another photo of the same room.
+Return an empty list if there are none.`];
+  const system = `You count objects in photos. ${RULES}`, out = pointer ? await pointer.ask(schema, system, parts, "low") : await lookAt(schema, system, parts);
+  return { name: out.name, things: out.objects.filter((o) => !o.seen_before && photos[o.photo - 1]).slice(0, 100).map((o) => ({ photo: o.photo - 1, box: pointer ? pointer.toBox(o.box_2d, photos[o.photo - 1].img) : null, where: o.where, sure: o.sure, hidden: o.partly_hidden })) };
 }
 
 /** Answers a question about one thing in a photo, from what is visible there and nothing else. */

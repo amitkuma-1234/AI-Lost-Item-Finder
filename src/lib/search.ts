@@ -48,6 +48,10 @@ export function search(query: string[], detections: Detection[], items: Item[], 
   const best = Math.max(0, ...hits.map((h) => h.score));
   hits = hits.filter((h) => h.score === best).sort(byNewest);
 
+  return latest(hits);
+}
+/** Splits finds, newest first, into the present place of each thing and its older places. */
+export function latest(hits: Hit[]): { hits: Hit[]; older: Hit[] } {
   // The same label in an older photo of the same room is most likely the same thing seen earlier.
   const shown = new Map<string, Hit>();
   const group = (h: Hit) => (h.item ? `item:${h.item.id}` : `${h.detection.space_id}:${words(h.detection.label).map(concept).join(" ")}`);

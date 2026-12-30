@@ -48,7 +48,7 @@ money|cash|paisa|paise|पैसे
 car|gadi|gaadi|गाड़ी|कार
 bike|motorcycle|scooter|scooty|बाइक|स्कूटर
 house|home|ghar|घर
-office|daftar|ऑफिस|दफ्तर
+office|daftar|ऑफिस|आफिस|दफ्तर
 door|darwaza|दरवाजा|दरवाज़ा
 black|kala|kali|काला|काली
 red|lal|laal|लाल
@@ -56,6 +56,13 @@ blue|nila|nili|नीला|नीली
 stove|chulha|chulhe|chula|चूल्हा|चूल्हे|स्टोव
 spice|spices|masala|masale|मसाला|मसाले
 rack|रैक|raik
+bathrum|bathroom|बाथरूम|बाथरुम|गुसलखाना
+bedrum|bedroom|बेडरूम|बेडरुम|शयनकक्ष
+kitchen|rasoi|किचन|रसोई
+storerum|storeroom|स्टोररूम
+balcony|बालकनी
+garage|गैराज
+hal|hall|हॉल|हाल
 white|safed|सफेद
 green|hara|hari|हरा|हरी`.trim().split("\n");
 const CONCEPT = new Map<string, string>();
@@ -90,15 +97,20 @@ export function detectLang(text: string, setting: LangSetting = "auto", previous
 
 export type Intent =
   | { type: "find"; words: string[] } | { type: "name"; name: string }
-  /** What is around a thing, what is in a room or on a table, and other questions about a thing. */
-  | { type: "around" | "list" | "about"; words: string[] }
+  /** What is around a thing, what is in a room or on a table, other questions about a thing, and how many there are. */
+  | { type: "around" | "list" | "about" | "count"; words: string[] }
   | { type: "next" | "repeat" | "found" | "not_there" | "guide" | "more" | "leaving" | "empty" };
 
 const has = (t: string, re: RegExp) => re.test(t);
-const FILL = new Set("beside besides near nearby next close around inside under see visible there here everything thing things item items object objects all pass paas pas aas bagal aaspaas kuch kuchh sab saman samaan cheez cheezein chiz dikh dikhta paros पास आसपास बगल कुछ सब सामान चीज़ चीज़ें चीजें दिख दिखता open closed connected plugged charging charged hidden color colour khula khuli band juda rang खुला खुली बंद जुड़ा रंग चार्ज charge full empty which how he she room rooms kamra kamre house photo photos picture uske uski uska usko iske iski iska isko its them उसके उसकी उसका उसको इसके इसकी इसका इसको कमरा कमरे फोटो".split(" ").map(concept));
+const FILL = new Set("anything any koi under underneath below behind neeche niche peeche piche कोई नीचे पीछे kitna kitne kitni kitney kitane many much number count total hain kaisa kaise kaisi kesa kese kesi dikhte look looks like shape size describe कितना कितने कितनी गिनती गिनो कुल कैसा कैसी कैसे आकार दिखता दिखती दिखते beside besides near nearby next close around inside under see visible there here everything thing things item items object objects all pass paas pas aas bagal aaspaas kuch kuchh sab saman samaan cheez cheezein chiz dikh dikhta paros पास आसपास बगल कुछ सब सामान चीज़ चीज़ें चीजें दिख दिखता open closed connected plugged charging charged hidden color colour khula khuli band juda rang खुला खुली बंद जुड़ा रंग चार्ज charge full empty which how he she room rooms kamra kamre house photo photos picture uske uski uska usko iske iski iska isko its them उसके उसकी उसका उसको इसके इसकी इसका इसको कमरा कमरे फोटो".split(" ").map(concept));
 /** Questions that are not "where is it?". Null for everything else. */
 function question(t: string, w: string[]): Intent | null {
+  if (has(t, /\b(how many|count|number of|kitn[aeiy]\w*|kitane)\b|कितन|गिन/)) return { type: "count", words: w.filter((x) => !FILL.has(x)) };
   if (has(t, /\b(where|kahan|kahaan|kaha|kidhar)\b|कहां|कहाँ|किधर/)) return null;
+  if (has(t, /\b(look like|describe|(kais|kes)[aei] (dikh|hai|he))|कैस[ाीे] (दिख|है|हैं)/)) return { type: "about", words: w.filter((x) => !FILL.has(x)) };
+  // What is under or behind something has to be looked at: the saved places do not say it reliably.
+  const under = w.filter((x) => !FILL.has(x));
+  if (under.length && has(t, /\b(under|underneath|behind|neeche|niche|peeche|piche)\b|नीचे|पीछे/) && has(t, /\b(what|anything|something|kya|kuch|koi)\b|^(is|are) there|क्या|कुछ|कोई/)) return { type: "about", words: under };
   const what = has(t, /\b(what|kya)\b|क्या/), it = has(t, /\b(it|its|this|that|them|usk[aeio]|isk[aeio]|us|is ke|woh|wo|yeh|ye)\b|उस|इस|(^|\s)(वह|वो|यह|ये)(\s|$)/), words = w.filter((x) => !FILL.has(x));
   if (what && has(t, /\b(beside|next to|near|nearby|around|close to|paas|pass|bagal|aas ?paas)\b|पास|बगल/)) return { type: "around", words };
   const state = has(t, /\b(open|closed|connected|plugged|charging|charged|hidden|colou?r|khul[aei]|band|jud[aei]|rang|charge ho)\b|खुल|बंद|जुड़|रंग|चार्ज हो/);
@@ -106,6 +118,10 @@ function question(t: string, w: string[]): Intent | null {
   if (what && has(t, /\b(on|in|inside|under|see|visible|mein|me|main|par|pe|dikh\w*)\b|(^|\s)(में|मे|पर)(\s|$)|दिख/) && words.length < 3) return { type: "list", words };
   return null;
 }
+/** True when a thing is described by its look or use, or a wish is told, instead of naming it. */
+export const describes = (text: string) => /\b(chee?ze?(in)?|chiz|thing|something|object|jiss?(e|se|me|mein|ka|ki)|jaisa|jaisi|looks? like|used? (for|to)|shaped?|want to|need to|karna|karni|banan[aei]|kaatn[aei])\b|चीज|जिस|जैस|करना|करनी|बनान|काटन/i.test(text.normalize("NFC").replace(/़/g, ""));
+/** "The blue one" or "neela wala" after a result: one of the things just talked about. */
+export const oneOf = (text: string) => /\bones?\b|\bwal[aei]\s*(kahan|kaha|kidhar|hai|konsa|dikhao|$)|वाल[ाीे]\s*(कहां|कहाँ|किधर|है|दिखाओ|$)/i.test(text.replace(/[?!.,।]+/g, " ").trim());
 export function parseIntent(raw: string): Intent {
   const t = raw.normalize("NFC").trim().toLowerCase().replace(/[?!.,।]+/g, " ").replace(/\s+/g, " ").trim();
   if (!t) return { type: "empty" };
@@ -116,7 +132,7 @@ export function parseIntent(raw: string): Intent {
   }
   if (has(t, /(ghar se|bahar) (nikal|ja)|before i leave|(going|heading) out|leaving (home|now)|घर से निकल|बाहर जा/)) return { type: "leaving" };
   const w = contentWords(t);
-  if (has(t, /(wahan|yahan|udhar|idhar) nahi|not (there|here)|nahi mil[ai]$|^nahi$|(वहां|वहाँ|यहां|यहाँ) नहीं|नहीं मिल[ाी]$/) && !has(t, /kahan|where|कहां|कहाँ/)) return { type: "not_there" };
+  if (has(t, /(wahan|yahan|udhar|idhar) nahi|not (there|here)|(can.?t|cannot|can not|could ?n.?t|did ?n.?t) (find|see) (it|them)|nahi mil[ai]$|^nahi$|(वहां|वहाँ|यहां|यहाँ) नहीं|नहीं मिल[ाी]$/) && !has(t, /kahan|where|कहां|कहाँ/)) return { type: "not_there" };
   if (has(t, /^(haan |ok |yes )?(mil (gaya|gayi|gai|gyi|gya)|found it|got it|i found it|मिल (गया|गई|गयी))/)) return { type: "found" };
   if (has(t, /^(phir se|fir se|dobara|repeat|again|say again|say that again|फिर से|दोबारा)/)) return { type: "repeat" };
   if (has(t, /^(aage|agla|agli|next|continue|ok next|आगे|अगला)/)) return { type: "next" };

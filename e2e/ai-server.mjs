@@ -19,6 +19,8 @@ createServer(async (req, res) => {
   else if (system.startsWith("You answer")) out = { answer: "It looks closed in this photo.", spoken: "It looks closed in this photo." };
   else if (system.startsWith("You decide")) out = JSON.stringify(body).includes("red tag") ? { same: "yes", confidence: 0.95 } : { same: "unsure", confidence: 0.5 };
   else if (system.startsWith("You help")) out = ++frames > 1 ? { item_box_2d: [100, 100, 300, 250], item_confidence: 0.9, landmark_box_2d: null, landmark_name: null } : { item_box_2d: null, item_confidence: 0, landmark_box_2d: [50, 200, 500, 400], landmark_name: say("table", "मेज़", "table") };
+  else if (system.startsWith("You count")) { const on = say("on the wooden table", "लकड़ी की मेज़ पर", "lakdi ki table par"), one = (box_2d, more = {}) => ({ photo: 1, box_2d, where: on, sure: true, partly_hidden: false, seen_before: false, ...more }); out = { name: say("car keys", "कार की चाबियां", "car keys"), objects: [one([120, 480, 260, 560]), one([600, 100, 700, 160], { partly_hidden: true }), one([800, 100, 900, 160], { sure: false })] }; }
+  else if (system.startsWith("You map") && JSON.stringify(body.messages).includes("red tag to open")) out = { matches: [{ number: Number(/(\d+): car key/.exec(JSON.stringify(body.messages))[1]), fits: "all" }] };
   else out = { matches: [] };
   res.writeHead(200, { "content-type": "application/json" });
   res.end(JSON.stringify({ id: "msg_test", type: "message", role: "assistant", model: body.model, content: [{ type: "text", text: JSON.stringify(out) }], stop_reason: "end_turn", stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } }));

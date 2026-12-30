@@ -47,7 +47,24 @@ export const elsewhere = (what: string, place: string, lang: Lang) => both((l) =
   en: `I can't see ${what} in ${place}, but I saw it somewhere else.`, hi: `${what} को ${place} में नहीं देखा गया, लेकिन दूसरी जगह देखा गया है।`, hinglish: `${what} ko ${place} mein nahi dekha gaya, lekin doosri jagah dekha gaya hai.`,
 })[l], lang);
 export const say = (key: keyof typeof LINES, lang: Lang) => both((l) => LINES[key][l], lang);
+/** "How many are there?": the number, where they are, and what the number rests on. */
+export function counted(o: { name: Phrase; things: { where: Phrase; sure: boolean; hidden: boolean }[]; room: string; photos: number; seenAt: string; lang: Lang; now?: Date }): Said {
+  const sure = o.things.filter((t) => t.sure), maybe = o.things.length - sure.length, n = sure.length, hidden = sure.filter((t) => t.hidden).length;
+  return both((l) => {
+    const name = phrase(o.name, l), by = new Map<string, number>(), w = when(o.seenAt, l, o.now);
+    for (const t of sure) { const at = phrase(t.where, l); if (at) by.set(at, (by.get(at) ?? 0) + 1); }
+    const list = [...by].map(([at, k]) => (by.size > 1 ? `${k} ${at}` : at)).join(", "), more = o.photos > 1;
+    if (l === "hi") return `${n ? `${o.room} में गिनती: ${n} ${name}${list && ` (${list})`}।` : `${o.room} की फ़ोटो में पक्के तौर पर ${name} नहीं दिखे।`}${hidden ? ` इनमें से ${hidden} आधे छिपे हैं।` : ""}${maybe ? ` ${maybe} और हो सकते हैं, पर पक्का नहीं, इसलिए गिनती अंदाज़न है।` : ""} यह ${more ? `${o.photos} फ़ोटो` : "फ़ोटो"} से गिना है (${w})। जो छिपा है वह इसमें नहीं है।`;
+    if (l === "hinglish") return `${n ? `${o.room} mein ginti: ${n} ${name}${list && ` (${list})`}.` : `${o.room} ki photo mein pakke taur par ${name} nahi dikhe.`}${hidden ? ` Inme se ${hidden} aadhe chhupe hain.` : ""}${maybe ? ` ${maybe} aur ho sakte hain, par pakka nahi, isliye ginti andazan hai.` : ""} Yeh ${more ? `${o.photos} photos` : "photo"} se gina hai (${w}). Jo chhupa hai woh isme nahi hai.`;
+    return `${n ? `I can see ${n} ${n === 1 ? name.replace(/([^s])s$/, "$1") : name} in ${o.room}${list && `: ${list}`}.` : `I can't clearly see any ${name} in ${o.room}.`}${hidden ? ` ${hidden} of them ${hidden === 1 ? "is" : "are"} partly hidden.` : ""}${maybe ? ` There may be ${maybe} more, but I can't be sure, so the count is approximate.` : ""} This is from ${more ? `${o.photos} photos` : "the photo"}, ${w}. Anything out of sight is not counted.`;
+  }, o.lang);
+}
+/** Said before a result that was found by description, because it is a guess. */
+export const guess = (name: string | null, found: Pick<Detection, "label" | "label_hi" | "area" | "spot">[], lang: Lang) => both((l) => { const n = found.length, list = found.slice(0, 4).map((d) => [l === "hi" && d.label_hi ? d.label_hi : d.label, placeOf(d, l)[0]].filter(Boolean).join(" ")).join("; "); return (name
+  ? { en: `From your description, I think it is the ${name.toLowerCase()}.`, hi: `आपके बताने से लगता है कि यह ${name} है।`, hinglish: `Aapke batane se lagta hai ki yeh ${name.toLowerCase()} hai.` }
+  : { en: `I can see ${n} possible matches: ${list}. Which one do you mean?`, hi: `${n} चीज़ें मेल खाती हैं: ${list}। आपका मतलब किससे है?`, hinglish: `${n} cheezein match karti hain: ${list}. Aapka matlab kis se hai?` })[l]; }, lang);
 const LINES = {
+  nofit: { en: "I can't see anything in the photos that fits what you said. Tell me one more detail, like its colour or what it is used for.", hi: "फ़ोटो में ऐसी कोई चीज़ नहीं दिखी। एक और बात बताइए, जैसे रंग या वह किस काम आती है।", hinglish: "Photos mein aisi koi cheez nahi dikhi. Ek aur baat bataiye, jaise rang ya woh kis kaam aati hai." },
   empty: { en: "Tell me what you are looking for.", hi: "बताइए, क्या ढूंढना है?", hinglish: "Bataiye, kya dhoondhna hai?" },
   noPhotos: { en: "There are no photos to search yet. Add one from Places.", hi: "अभी कोई फ़ोटो नहीं है। Places में जाकर एक फ़ोटो जोड़िए।", hinglish: "Abhi koi photo nahi hai. Places mein jaakar ek photo add kijiye." },
   found: { en: "Great! Glad you found it.", hi: "बहुत बढ़िया! आपकी चीज़ मिल गई।", hinglish: "Bahut badhiya! Aapki cheez mil gayi." },

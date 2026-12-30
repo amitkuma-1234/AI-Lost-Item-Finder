@@ -16,6 +16,13 @@ export function roomNames(spaces: Space[], containers: Container[]): Map<string,
 }
 
 const AFTER = new Set("mein me main mai m andar wali wala wale में मे मैं अंदर वाली वाला वाले".split(" ")), BEFORE = new Set(["in", "inside", "at"]), LINK = new Set(["ke", "के", "my", "the", "our"]);
+/** One wrong, missing or extra letter in a long word, as in "badroom". */
+const near = (a: string, b: string) => {
+  if (a === b) return true;
+  if (Math.min(a.length, b.length) < 6 || Math.abs(a.length - b.length) > 1) return false;
+  let i = 0; while (a[i] === b[i]) i++;
+  return a.slice(i + 1) === b.slice(i + 1) || a.slice(i) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i);
+};
 /**
  * "office mein meri key kahan hai" names a place and a thing. Returns the places meant and the rest of the sentence.
  * A name counts only together with a word like "mein" or "in", so "car ki key" stays a car key.
@@ -25,7 +32,7 @@ export function scopeOf(text: string, places: { id: string; name: string }[], al
   const said = words(text), low = said.map((w) => w.toLowerCase()), c = said.map(concept);
   const sorted = places.map((p) => ({ ...p, w: words(p.name).map(concept) })).filter((p) => p.w.length).sort((a, b) => b.w.length - a.w.length);
   for (const p of sorted) for (let i = 0; i + p.w.length <= c.length; i++) {
-    if (!p.w.every((w, k) => c[i + k] === w)) continue;
+    if (!p.w.every((w, k) => near(c[i + k], w))) continue;
     let from = i, to = i + p.w.length;
     const after = LINK.has(low[to]) && AFTER.has(low[to + 1]) ? 2 : AFTER.has(low[to]) ? 1 : 0, before = LINK.has(low[i - 1]) && BEFORE.has(low[i - 2]) ? 2 : BEFORE.has(low[i - 1]) ? 1 : 0;
     if (after) to += after; else if (before) from -= before; else continue;

@@ -211,6 +211,9 @@ test("questions about the scene, and a closer second look for what was missed", 
   await ask(page, "is my laptop open?"); await expect(answer).toContainText("It looks closed in this photo."); await expect(page.getByTestId("match")).toContainText("laptop");
   await ask(page, "bedroom mein kya kya hai"); await expect(answer).toContainText(/photos of Bedroom I can see: (car key, laptop|laptop, car key)\./);
   await ask(page, "what is on the table?"); await expect(answer).toContainText("photos of the table I can see");
+  await ask(page, "badroom me kitne car key hai"); await expect(answer).toContainText("I can see 2 car keys in Bedroom: on the wooden table. 1 of them is partly hidden. There may be 1 more"); await expect(page.getByTestId("match")).toHaveCount(1);
+  await ask(page, "that black thing with a red tag to open the car"); await expect(answer).toContainText("From your description, I think it is the car key. Your car key was last seen in Bedroom"); await expect(page.getByTestId("match")).toHaveCount(1);
+  await ask(page, "something green and square"); await expect(answer).toContainText("I can't see anything in the photos that fits");
   await ask(page, "where is my torch"); await expect(answer).toContainText("I can't see Torch in any photo yet"); await expect(page.getByText("Looking again, more closely, at photo 1 of 1")).toBeVisible();
   await expect(answer).toContainText("Your torch was last seen in Bedroom"); await expect(page.getByTestId("found-box")).toBeVisible();
   await ask(page, "where is my passport"); await expect(page.getByText("I looked again closely at the newest photo and still can’t see it.")).toBeVisible(); await expect(answer).toContainText("I can't see Passport in any photo yet"); await expect(page.getByTestId("match")).toHaveCount(0);
