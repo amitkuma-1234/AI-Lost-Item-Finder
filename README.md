@@ -47,7 +47,7 @@ Before you open it to the public:
 | Variable | Meaning |
 |---|---|
 | `AI_PROVIDER` | `anthropic`, `gemini`, `groq`, or `local` for the offline detector. Empty means whichever key is set, in that order. |
-| `AI_MODEL` | Empty means `claude-opus-5-6` or `gemini-3.8-flash`. |
+| `AI_MODEL` | Empty means `claude-opus-5-6`, or `gemini-3.5-flash-lite` with `gemini-3.1-flash-lite` as a stand-in. |
 
 **Groq (`GROQ_API_KEY`):** its vision model names things well but puts boxes in the wrong place, so Groq says what is in a photo and the offline detector below says where. Things OWLv2 finds only faintly are placed by Florence-2, which always points somewhere, so it is never asked about things nobody saw. Groq also understands unusual questions, compares two similar things, and turns speech into text in browsers without their own voice service. The free plan allowed about 3 photos a minute and 80 a day (200,000 tokens) when this was written. Photos are sent to Groq.
 

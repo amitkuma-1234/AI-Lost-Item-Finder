@@ -1,5 +1,5 @@
 import type { Box, Detection, Lang, Phrase, SpaceLink } from "./types";
-import { phrase, plural, spokenLang, when } from "./answers";
+import { phrase, placeOf, plural, spokenLang, when } from "./answers";
 
 export type Step = { kind: "path" | "room" | "look" | "spot"; text: string; speech: string; box: Box | null };
 
@@ -54,7 +54,7 @@ const big = (s: string) => `${s[0].toUpperCase()}${s.slice(1)}`;
 export function whereIs(o: { detection: Detection; name: string; own: boolean; room: string; lang: Lang; side?: Phrase | null; others?: Detection[]; now?: Date }) {
   const { detection: d, room, side } = o, x = mid(d).x, part = x < 0.37 ? 0 : x > 0.63 ? 2 : 1, rest = around(d, o.others ?? []);
   return both((l) => {
-    const at = [phrase(d.area, l), phrase(d.spot, l)].filter(Boolean).join(", "), more = tell(d, rest, l), w = when(d.seen_at, l, o.now), shot = side ? phrase(side, l) : "";
+    const at = placeOf(d, l).join(", "), more = tell(d, rest, l), w = when(d.seen_at, l, o.now), shot = side ? phrase(side, l) : "";
     if (l === "en") return `Your ${o.own ? o.name.replace(/^my\s+/i, "") : o.name.toLowerCase()} ${plural(o.name) ? "were" : "was"} last seen in ${room}${at && `, ${at}`}. ${plural(o.name) ? "They are" : "It is"} ${["on the left side", "in the middle", "on the right side"][part]} of the photo${shot && ` of the ${side!.en.endsWith("side") ? `room's ${shot}` : `view ${shot}`}`}.${more && ` ${big(more)}.`} The photo is from ${w}.`;
     if (l === "hi") return `${o.name} को आख़िरी बार ${room} में देखा गया था${at && `, ${at}`}। यह ${shot && `${shot} की `}फ़ोटो में ${["बाईं तरफ़", "बीच में", "दाईं तरफ़"][part]} है।${more && ` ${more}।`} फ़ोटो ${w} की है।`;
     return `${o.name} ko aakhri baar ${room} mein dekha gaya tha${at && `, ${at}`}. Yeh ${shot && `${shot} ki `}photo mein ${["left side", "beech mein", "right side"][part]} hai.${more && ` ${big(more)}.`} Photo ${w} ki hai.`;

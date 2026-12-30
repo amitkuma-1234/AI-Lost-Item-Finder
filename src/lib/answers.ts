@@ -15,6 +15,8 @@ export function when(iso: string, lang: Lang, now = new Date(), tz = TZ): string
   return `${rel}, ${time}`;
 }
 
+/** Surface, then neighbours. The AI sometimes gives the same words for both, which are said once. */
+export const placeOf = (d: Pick<Detection, "area" | "spot">, lang: Lang) => { const area = phrase(d.area, lang), spot = phrase(d.spot, lang); return [area, spot.toLowerCase() === area.toLowerCase() ? "" : spot].filter(Boolean); };
 /** "Headphones" and "keys" take "are", "glass" and "bus" do not. */
 export const plural = (name: string) => /[^su]s$/i.test(name.trim());
 type Said = { answer: string; speech: string };
@@ -22,7 +24,7 @@ const both = (f: (l: Lang) => string, lang: Lang): Said => ({ answer: f(lang), s
 
 export function describe(d: Detection, name: string, room: string, lang: Lang, now?: Date, side?: Phrase | null): Said {
   return both((l) => {
-    const place = [phrase(side ?? null, l), phrase(d.area, l), phrase(d.spot, l)].filter(Boolean).join(", "), w = when(d.seen_at, l, now);
+    const place = [phrase(side ?? null, l), ...placeOf(d, l)].filter(Boolean).join(", "), w = when(d.seen_at, l, now);
     if (l === "en") return `${name} ${plural(name) ? "were" : "was"} last seen in ${room}${place && `: ${place}`}. Photo from ${w}.`;
     if (l === "hi") return `${name} को आख़िरी बार ${room} में देखा गया${place && `: ${place}`}। फ़ोटो: ${w}।`;
     return `${name} last seen: ${room} mein${place && `, ${place}`}. Photo: ${w}.`;

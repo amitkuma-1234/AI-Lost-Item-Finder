@@ -37,17 +37,17 @@ export const canLook = () => !isLocal() || hasGroq();
 /** Lists the things in a photo. With `wanted` it searches closely for that one thing only. */
 export async function detect(img: Img, room: string, wanted?: string): Promise<Found[]> {
   if (isLocal() && wanted) { const n = await seekThing(img, RULES, wanted); return n ? localSeek(img, n) : []; }
-  if (isLocal()) return localDetect(img, hasGroq() ? await nameThings(img, RULES).catch((e) => { console.error("names", e); return []; }) : []);
+  if (isLocal()) return localDetect(img, hasGroq() ? await nameThings(img, RULES).catch((e) => { if (e instanceof AiError && e.code === "limit") throw e; console.error("names", e); return []; }) : []);
   const p = provider();
   const task = wanted
     ? `Someone cannot find this: ${JSON.stringify(wanted)} (English, Hindi or Hinglish). Search section by section, behind and under other objects, in open containers and on shelves. List only that object, and only if you clearly see it or a part of it that can be nothing else. A similar object is not enough.`
     : `Go over the whole photo: left, middle, right, top, bottom, the corners, the background, shelves, open containers, and things partly hidden behind or under others.
-List every separate movable object someone might look for: keys, wallets, glasses, phones, chargers, remotes, books, documents, bags, medicine, tools, clothes, bottles and similar. Small, partly hidden and cluttered objects matter most. Give each object its own entry, even when several are the same kind. Skip walls, floors, fixed furniture and people. At most 40 objects, the most losable first.`;
+List every separate object you can see: first what gets lost (keys, wallets, glasses, phones, chargers, remotes, books, documents, bags, medicine, tools, clothes, bottles and similar), then everything else, also appliances, fittings and furniture such as a gas stove, chimney, rack, fan, sink, bed or table. Small, partly hidden and cluttered objects matter most. Give each object its own entry, even when several are the same kind. Skip bare walls, floors and people. At most 40 objects, the most losable first.`;
   const out = await p.ask(DetectSchema, `${wanted ? "You search a photo for one lost object" : "You catalogue household objects so people can find lost things"}. ${RULES}`, [img, `Photo of the room "${room}", ${img.width}x${img.height} pixels.
 ${task}
 ${p.boxFormat} Make boxes tight around the visible part.
 - label: short plain English, most specific name you are sure of ("car key" only if it is clearly for a car, otherwise "key").
-- label_hi: common Hindi name in Devanagari. synonyms: up to 8 everyday names for the object itself in English, Hinglish and Hindi.
+- label_hi: common Hindi name in Devanagari. synonyms: up to 8 everyday names for the object itself in English, Hindi and, always, Hinglish in Latin letters ("chulha" for a stove).
 - appearance: colour, material and distinguishing marks, and whether it is open or closed if that is clear, under 20 words.
 - area: the furniture or part of the room it is on or in ("on the wooden table", "under the bed", "inside the open drawer"). Add "partly hidden under the blanket" only if visible, and "connected to a cable" only if you see the cable join it. area_box_2d: box of that furniture, or null.
 - spot: where on it, using visible neighbours ("left of the laptop"). Left and right are as seen in the photo.

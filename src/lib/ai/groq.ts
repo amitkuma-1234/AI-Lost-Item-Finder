@@ -40,7 +40,7 @@ const tidyName = (t: z.infer<typeof Thing>): Named => {
 const Short = z.object({ things: z.array(z.object({ name: z.string(), hindi: z.string(), also: z.array(z.string()), look: z.string() })) });
 export async function nameThings(img: Img, rules: string): Promise<Named[]> {
   const system = `You list household objects so people can find lost things. ${rules}`;
-  const task = (most: number) => `Go over the whole photo: left, middle, right, top, bottom, the corners, the background, shelves and open containers, and things partly hidden behind or under others. List each kind of movable object that is really visible, the easiest to lose first, at most ${most}. Skip walls, floors, curtains and fixed furniture. Never list a kind twice.`;
+  const task = (most: number) => `Go over the whole photo: left, middle, right, top, bottom, the corners, the background, shelves and open containers, and things partly hidden behind or under others. List each kind of object that is really visible, the easiest to lose first, then appliances and furniture such as a gas stove, at most ${most}. Skip bare walls and floors. Never list a kind twice.`;
   const full = await chat(Names, EYES, "none", system, [img, `${task(14)}\n${FIELDS}`], 1800, 60, false).catch((e) => { if (e instanceof AiError && e.code === "bad_output") return null; throw e; });
   // The long answer sometimes breaks off. The names alone matter most, so then only those are asked for.
   const things = full?.things ?? (await chat(Short, EYES, "none", system, [img, `${task(14)}\n${FIELDS.split("\n")[0]}`], 800, 60)).things.map((t) => ({ ...t, where: { en: "", hi: "", hinglish: "" } }));

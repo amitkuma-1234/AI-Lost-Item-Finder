@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { tidy } from "@/lib/ai/local";
 import { besideIt, whatIsIn, whereIs } from "@/lib/navigation";
 import type { Detection } from "@/lib/types";
-import { parseIntent } from "@/lib/words";
+import { search } from "@/lib/search";
+import { contentWords, parseIntent } from "@/lib/words";
 
 const det = (id: string, label: string, x: number, y: number, o: Partial<Detection> = {}): Detection => ({ id, photo_id: "p", space_id: "s", label, label_hi: "", synonyms: [], appearance: "", x, y, w: 0.1, h: 0.1, area: null, area_box: null, spot: null, confidence: 0.9, source: "ai", seen_at: "2026-12-20T10:00:00Z", ...o });
 const now = new Date("2026-12-20T12:00:00Z"), bed = { en: "on the bed", hi: "बिस्तर पर", hinglish: "bed par" };
@@ -40,4 +41,13 @@ it("a surface is kept only when it is clear which of the things it belongs to", 
   const named = [{ name: "key", hindi: "चाबी", also: [], look: "", where: bed }], a = { label: "key", score: 0.8, box: [0.1, 0.1, 0.2, 0.2] };
   expect(tidy([a], named)[0].area).toEqual(bed);
   expect(tidy([a, { ...a, box: [0.6, 0.6, 0.7, 0.7] }], named).map((f) => f.area)).toEqual([null, null]);
+});
+
+it("the same words for surface and neighbours are said once", () => {
+  const above = { en: "above the gas stove", hi: "गैस स्टोव के ऊपर", hinglish: "gas stove ke upar" }, d = det("9", "kitchen chimney", 0.7, 0.1, { area: above, spot: above });
+  expect(whereIs({ detection: d, name: "Kitchen chimney", own: false, room: "Kitchen", lang: "en", now }).answer.match(/above the gas stove/g)).toHaveLength(1);
+});
+it("a spice rack is not mixed up with a towel rack", () => {
+  const spice = det("7", "spice rack", 0.7, 0.4, { label_hi: "मसाला रैक" }), towel = det("8", "towel rack", 0.2, 0.4, { label_hi: "तौलिया रैक", space_id: "b" });
+  for (const q of ["मसाले का रैक कहाँ है?", "masale ka rack kahan hai", "where is the spice rack"]) expect(search(contentWords(q), [spice, towel], [], []).hits.map((h) => h.detection.id), q).toEqual(["7"]);
 });

@@ -53,6 +53,9 @@ door|darwaza|दरवाजा|दरवाज़ा
 black|kala|kali|काला|काली
 red|lal|laal|लाल
 blue|nila|nili|नीला|नीली
+stove|chulha|chulhe|chula|चूल्हा|चूल्हे|स्टोव
+spice|spices|masala|masale|मसाला|मसाले
+rack|रैक|raik
 white|safed|सफेद
 green|hara|hari|हरा|हरी`.trim().split("\n");
 const CONCEPT = new Map<string, string>();

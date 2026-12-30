@@ -36,7 +36,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       await db.from("photos").update({ status: "ready" }).eq("id", id);
       return NextResponse.json({ found: found.length, ...moved });
     } catch (e) {
-      await failed(e instanceof AiError && e.code === "config" ? AI_OFF : "Could not check this photo. Tap to try again.");
+      const code = e instanceof AiError ? e.code : null;
+      await failed(code === "config" ? AI_OFF : code === "limit" ? "The AI has reached its limit for today, so this photo is not checked yet. Try again later." : code === "busy" ? "The AI is busy, so this photo is not checked yet. Tap to try again." : "Could not check this photo. Tap to try again.");
       throw e;
     }
   });
