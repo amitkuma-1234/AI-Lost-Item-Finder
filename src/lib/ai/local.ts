@@ -8,7 +8,7 @@ import { AiError, type Img } from "./provider";
 // A fixed list, because this model only looks for what it is told. label | Hindi | other everyday names | extra
 // wordings to look for: the model is much surer of "thermos flask" than of "bottle".
 const THINGS = `
-key|चाबी|chaabi,keys
+key|चाबी|chaabi,keys,key ring,keyring,keychain
 wallet|बटुआ|batua,purse,पर्स
 eyeglasses|चश्मा|chashma,glasses,specs
 sunglasses|धूप का चश्मा|chashma,glasses
@@ -85,16 +85,29 @@ function wanted(named: Named[]): Map<string, Thing> {
   }
   return by;
 }
-export type Raw = { label: string; score: number; box: number[] };
+export type Raw = { label: string; score: number; box: number[]; placed?: boolean };
 const SEEN = 0.1, ALONE = 0.35; // a second AI saw it; it named other things but not this
 const SURE = 0.25, LOW: Record<string, number> = { book: 0.15, belt: 0.5 }; // below this it is wrong too often to show; it is always unsure about books and takes straps for belts
 
-async function look(img: Img, labels: string[], threshold: number): Promise<Raw[]> {
+async function ask<T>(img: Img, what: object): Promise<T[]> {
   try {
-    const res = await fetch(process.env.LOCAL_DETECTOR_URL || "http://127.0.0.1:4020", { method: "POST", signal: AbortSignal.timeout(110_000), body: JSON.stringify({ image: img.data.toString("base64"), labels, threshold }) });
+    const res = await fetch(process.env.LOCAL_DETECTOR_URL || "http://127.0.0.1:4020", { method: "POST", signal: AbortSignal.timeout(110_000), body: JSON.stringify({ image: img.data.toString("base64"), ...what }) });
     if (!res.ok) throw new Error(`detector ${res.status}`);
-    return ((await res.json()) as { found: Raw[] }).found;
+    return ((await res.json()) as { found: T[] }).found;
   } catch (e) { throw new AiError("busy", e instanceof Error ? e.message : undefined); }
+}
+
+const look = (img: Img, labels: string[], threshold: number) => ask<Raw>(img, { labels, threshold });
+
+const CLEAR = 0.4; // below this the first model sometimes pointed at the wrong thing, such as a packet for a phone
+/** Things the second AI saw and the first model found only faintly. Without any trace the name may be a mistake, and Florence-2 would point at something else. */
+export function unsure(raw: Raw[], named: Named[]): string[] {
+  const by = wanted(named), best = (name: string) => Math.max(0, ...raw.filter((r) => by.get(r.label)?.label === by.get(name)!.label).map((r) => r.score));
+  return named.map((n) => n.name).filter((n) => best(n) >= SEEN && best(n) < CLEAR).slice(0, 8);
+}
+/** Puts Florence-2's boxes ahead of the faint ones. If one lands on something already found, tidy() drops it and the faint box counts again. */
+export function placed(raw: Raw[], boxes: Omit<Raw, "score">[]): Raw[] {
+  return [...raw, ...boxes.filter(({ box: b }) => (b[2] - b[0]) * (b[3] - b[1]) < 0.7).map((b) => ({ ...b, score: CLEAR, placed: true }))];
 }
 
 /** Share of a that lies inside b. */
@@ -113,19 +126,19 @@ export function spotOf(me: Box, others: { box: Box; label: string; hi?: string }
   return near.dx < 0 ? { en: `left of the ${near.label}`, hi: `${hi} के बाईं तरफ़`, hinglish: `${near.label} ke left mein` } : { en: `right of the ${near.label}`, hi: `${hi} के दाईं तरफ़`, hinglish: `${near.label} ke right mein` };
 }
 
-/** One entry per object: of several names for the same spot, the likeliest stays. */
+/** One entry per object: of several names for the same spot, the likeliest stays. Two things that Florence-2 placed may lie on each other, like a passport on a ticket. */
 export function tidy(raw: Raw[], named: Named[] = []): Found[] {
-  const by = wanted(named), kept: { label: string; score: number; box: Box; t: Thing }[] = [];
+  const by = wanted(named), kept: { label: string; score: number; box: Box; t: Thing; placed?: boolean }[] = [];
   const rank = (r: Raw) => r.score + (by.get(r.label)?.seen ? 0.3 : 0);
   for (const r of [...raw].sort((a, b) => rank(b) - rank(a))) {
     const box = toBox(r.box[0], r.box[1], r.box[2], r.box[3], 1, 1), t = by.get(r.label);
     if (!box || !t) continue;
     const label = t.label, least = t.seen ? SEEN : named.length ? ALONE : LOW[label] ?? SURE;
-    if (r.score < least || kept.some((k) => iou(k.box, box) > 0.5 || ((k.label === label || (k.label === "laptop" && label === "keyboard")) && inside(box, k.box) > 0.7))) continue;
+    if (r.score < least || kept.some((k) => (iou(k.box, box) > 0.5 && !(k.placed && r.placed && k.label !== label)) || ((k.label === label || (k.label === "laptop" && label === "keyboard")) && inside(box, k.box) > 0.7))) continue;
     // The best box of a kind may be faint. More of the same kind have to be about as clear, or they are nearly always mistakes.
     const best = kept.find((k) => k.label === label);
     if (best && r.score < Math.max(SURE, best.score * 0.6)) continue;
-    kept.push({ label, score: r.score, box, t });
+    kept.push({ label, score: r.score, box, t, placed: r.placed });
   }
   return kept.slice(0, 40).map((k) => ({
     ...k.box, label: k.label, label_hi: k.t.hi, synonyms: k.t.more.slice(0, 10), appearance: k.t.look ?? "", area: null, area_box: null,
@@ -135,7 +148,12 @@ export function tidy(raw: Raw[], named: Named[] = []): Found[] {
   }));
 }
 
-export const localDetect = async (img: Img, named: Named[] = []) => tidy(await look(img, [...wanted(named).keys()], named.length ? SEEN : Math.min(SURE, ...Object.values(LOW))), named);
+export async function localDetect(img: Img, named: Named[] = []): Promise<Found[]> {
+  const raw = await look(img, [...wanted(named).keys()], named.length ? SEEN : Math.min(SURE, ...Object.values(LOW))), names = unsure(raw, named);
+  // Florence-2 is an extra: without it, or if it fails, the first model's boxes stay.
+  const boxes = names.length ? await ask<Omit<Raw, "score">>(img, { names }).catch(() => []) : [];
+  return tidy(placed(raw, boxes), named);
+}
 export async function localLocate(img: Img, label: string): Promise<Box | null> {
   const best = (await look(img, BY.get(label.toLowerCase())?.ask ?? [label.toLowerCase()], SURE)).sort((a, b) => b.score - a.score)[0];
   return best ? toBox(best.box[0], best.box[1], best.box[2], best.box[3], 1, 1) : null;

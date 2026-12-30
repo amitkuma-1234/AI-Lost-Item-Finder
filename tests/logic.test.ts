@@ -106,6 +106,14 @@ describe("offline detector results", () => {
     const { tidy } = await import("@/lib/ai/local");
     expect(tidy([raw("laptop", 0.5, [0.1, 0.1, 0.4, 0.5]), raw("keyboard", 0.4, [0.12, 0.35, 0.38, 0.48]), raw("notebook", 0.4, [0.5, 0.5, 0.8, 0.9]), raw("spiral notebook", 0.3, [0.5, 0.5, 0.6, 0.8]), raw("belt", 0.4, [0.9, 0.1, 0.95, 0.2])]).map((d) => d.label)).toEqual(["laptop", "notebook"]);
   });
+  it("asks Florence-2 only about things that were seen but not clearly placed", async () => {
+    const { placed, tidy, unsure } = await import("@/lib/ai/local"), thing = (name: string) => ({ name, hindi: name, also: [], look: "" }), named = ["phone", "passport", "wallet", "stapler"].map(thing);
+    const faint = [raw("smartphone", 0.8, [0.1, 0.1, 0.3, 0.3]), raw("passport", 0.15, [0.8, 0.8, 0.9, 0.9]), raw("wallet", 0.12, [0.8, 0.1, 0.9, 0.2])];
+    expect(unsure(faint, named)).toEqual(["passport", "wallet"]); // no trace of a stapler, so nobody is asked to point at one
+    // The passport moves to its better box. The wallet landed on the phone, so its faint box stays. The stapler covers the whole photo, so it is not shown.
+    const out = tidy(placed(faint, [{ label: "passport", box: [0.5, 0.5, 0.7, 0.7] }, { label: "wallet", box: [0.1, 0.1, 0.31, 0.31] }, { label: "stapler", box: [0, 0, 1, 1] }]), named);
+    expect(out.map((d) => [d.label, Math.round(d.x * 10)])).toEqual([["mobile phone", 1], ["passport", 5], ["wallet", 8]]);
+  });
   it("trusts a second AI on what is there, but not extra faint boxes", async () => {
     const { tidy } = await import("@/lib/ai/local"), named = [{ name: "passport cover", hindi: "पासपोर्ट कवर", also: ["passport"], look: "red leather" }, { name: "phone", hindi: "फ़ोन", also: [], look: "black" }];
     const out = tidy([raw("passport cover", 0.15, [0.1, 0.1, 0.3, 0.3]), raw("passport cover", 0.12, [0.6, 0.6, 0.8, 0.8]), raw("smartphone", 0.3, [0.4, 0.1, 0.5, 0.3]), raw("belt", 0.3, [0.8, 0.1, 0.9, 0.2]), raw("umbrella", 0.3, [0.1, 0.7, 0.2, 0.9])], named);
