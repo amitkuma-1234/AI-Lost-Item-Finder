@@ -12,5 +12,5 @@ export interface Provider {
   ask<T>(schema: z.ZodType<T>, system: string, parts: Part[], effort: "low" | "medium"): Promise<T>;
 }
 export class AiError extends Error {
-  constructor(public code: "config" | "busy" | "refused" | "bad_output", detail?: string) { super(detail ?? code); }
+  constructor(public code: "config" | "busy" | "limit" | "refused" | "bad_output", detail?: string) { super(detail ?? code); }
 }

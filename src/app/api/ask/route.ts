@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { canLook, interpret, tellAbout } from "@/lib/ai";
+import { AiError, canLook, interpret, tellAbout } from "@/lib/ai";
 import { describe, elsewhere, many, missing, say, unchecked } from "@/lib/answers";
 import { fail, guarded, quota } from "@/lib/api";
 import { getContainers, getDetections, getItems, getPhotos, getSightings, getSpaces, loadPhoto, nameDetection, signedUrls } from "@/lib/data";
@@ -72,7 +72,11 @@ export async function POST(req: Request) {
       if (intent.type === "around") return reply(besideIt(m.detection, nameOf(m), allDetections, lang), { matches: [m] });
       if (!canLook()) return reply(say("unseen", lang), { matches: [m] });
       if (!(await quota(db, "chat"))) return fail("You have asked a lot for now. Try again later.", 429);
-      return reply(await tellAbout(await loadPhoto(db, photo.get(m.detection.photo_id)!), { name: m.detection.label, box: m.detection }, text, lang), { matches: [m] });
+      const told = await tellAbout(await loadPhoto(db, photo.get(m.detection.photo_id)!), { name: m.detection.label, box: m.detection }, text, lang).catch((e) => {
+        if (!(e instanceof AiError) || (e.code !== "busy" && e.code !== "limit")) throw e;
+        console.error("about", e.code, e.message); return say(e.code, lang); // said in the language of the question
+      });
+      return reply(told, { matches: [m] });
     }
     if (intent.type === "list") {
       const about = contentWords(rest).filter((w) => intent.words.includes(w)), on = (d: Detection) => { const said = new Set(contentWords(`${d.area?.en ?? ""} ${d.area?.hinglish ?? ""} ${d.area?.hi ?? ""}`)); return about.every((w) => said.has(w)); };

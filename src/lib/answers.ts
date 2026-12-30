@@ -52,6 +52,8 @@ const LINES = {
   noOlder: { en: "I have no older place for it. Please take a new photo.", hi: "इसकी कोई पुरानी जगह नहीं है। एक नई फ़ोटो लीजिए।", hinglish: "Iski koi purani jagah nahi hai. Ek nayi photo lijiye." },
   older: { en: "Here is where it was seen before that.", hi: "उससे पहले इसे यहां देखा गया था।", hinglish: "Usse pehle ise yahan dekha gaya tha." },
   first: { en: "Search for something first.", hi: "पहले कोई चीज़ ढूंढिए।", hinglish: "Pehle koi cheez dhoondhiye." },
+  busy: { en: "The AI is busy right now. Ask me again in a minute.", hi: "AI अभी व्यस्त है। एक मिनट बाद फिर पूछिए।", hinglish: "AI abhi busy hai. Ek minute baad phir poochhiye." },
+  limit: { en: "The AI has reached its limit for today, so I can't look closer. Ask me again in a while.", hi: "AI की आज की सीमा पूरी हो गई है, इसलिए मैं अभी ध्यान से नहीं देख सकता। थोड़ी देर बाद फिर पूछिए।", hinglish: "AI ki aaj ki limit poori ho gayi hai, isliye main abhi dhyan se nahi dekh sakta. Thodi der baad phir poochhiye." },
   unseen: { en: "I can't tell that from my photos.", hi: "यह मेरी फ़ोटो से पता नहीं चलता।", hinglish: "Yeh meri photos se pata nahi chalta." },
   named: { en: "Saved. I will remember it.", hi: "सेव हो गया। याद रहेगा।", hinglish: "Save ho gaya. Yaad rahega." },
   pick: { en: "Tap the photo of the one you mean, then tell me its name.", hi: "जो आपकी है उस फ़ोटो को चुनिए, फिर नाम बताइए।", hinglish: "Jo aapki hai uski photo chuniye, phir naam bataiye." },

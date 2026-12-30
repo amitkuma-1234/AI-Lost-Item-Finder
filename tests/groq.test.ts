@@ -18,6 +18,10 @@ it("when the long answer breaks off, the names alone are asked for", async () =>
   expect(asked).toHaveLength(2); expect(asked[0]).toContain("where:"); expect(asked[1]).not.toContain("where:");
 });
 it("a used-up daily limit is not asked twice", async () => {
-  let n = 0; vi.stubGlobal("fetch", async () => { n++; return new Response("limit", { status: 429 }); });
-  await expect(nameThings(await photo(), "")).rejects.toMatchObject({ code: "busy" }); expect(n).toBe(1);
+  let n = 0; vi.stubGlobal("fetch", async () => { n++; return new Response("Rate limit reached on tokens per day (TPD)", { status: 429 }); });
+  await expect(nameThings(await photo(), "")).rejects.toMatchObject({ code: "limit" }); expect(n).toBe(1);
+});
+it("a full minute is told apart from a used-up day", async () => {
+  vi.stubGlobal("fetch", async () => new Response("Rate limit reached on tokens per minute (TPM)", { status: 429 }));
+  await expect(nameThings(await photo(), "")).rejects.toMatchObject({ code: "busy" });
 });

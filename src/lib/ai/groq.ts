@@ -23,7 +23,7 @@ async function chat<T>(schema: z.ZodType<T>, model: string, effort: string, syst
     if (res.status === 429 && pause > 0 && Date.now() + pause * 1000 < until) { await wait(pause + 0.5 + Math.random()); continue; }
     // The model sometimes breaks off its JSON; a second try usually works.
     if (res.status === 400 && (await res.clone().text()).includes("json_validate_failed")) { if (broke || !twice) throw new AiError("bad_output", "broken JSON"); broke = true; continue; }
-    if (!res.ok) throw new AiError([401, 403, 404].includes(res.status) ? "config" : "busy", `groq ${res.status} ${(await res.text()).replace(/org_\w+/g, "").slice(0, 200)}`);
+    if (!res.ok) { const why = await res.text(); throw new AiError([401, 403, 404].includes(res.status) ? "config" : res.status === 429 && /per day/i.test(why) ? "limit" : "busy", `groq ${res.status} ${why.replace(/org_\w+/g, "").slice(0, 200)}`); }
     const out = (await res.json()) as { choices: { message: { content: string } }[] };
     try { return schema.parse(JSON.parse(out.choices[0].message.content)); } catch { throw new AiError("bad_output"); }
   }

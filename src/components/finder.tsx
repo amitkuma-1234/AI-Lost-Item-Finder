@@ -48,7 +48,7 @@ export function Finder({ name, setting, examples, places, inside }: { name?: str
     setRelook({ done, all: ids.length });
     try {
       for (const id of ids) {
-        tried.current.add(`${text}:${id}`); const found = await seek(id, text); if (!now()) return;
+        const found = await seek(id, text); tried.current.add(`${text}:${id}`); if (!now()) return; // a look that failed may be tried again
         if (found) { const r = await send(said, { quick: true }); if (!now()) return; if (r.matches.length) { setRelook(null); show(said, r, false); return; } }
         setRelook({ done: ++done, all: ids.length });
       }
