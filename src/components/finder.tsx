@@ -4,20 +4,22 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { setItemName } from "@/app/(app)/actions";
 import { analyze, said as why, seek } from "@/lib/check";
-import type { Lang, LangSetting, Match } from "@/lib/types";
+import { roman } from "@/lib/roman";
+import type { LangSetting, Match, Written } from "@/lib/types";
+import { written } from "@/lib/words";
 import { BoxedPhoto } from "./boxed-photo";
 import { Icon } from "./icons";
 import { useAction } from "./use-action";
 import { speak, useVoice } from "./voice";
 
-type Reply = { intent: string; lang: Lang; answer: string; speech: string; matches: Match[]; query: string[]; rooms: string[] | null; older?: number; unchecked?: string[]; seek?: { text: string; photos: string[] }; go?: string; repeat?: boolean; renamed?: { id: string; name: string }; error?: string };
+type Reply = { intent: string; lang: Written; answer: string; speech: string; matches: Match[]; query: string[]; rooms: string[] | null; older?: number; unchecked?: string[]; seek?: { text: string; photos: string[] }; go?: string; repeat?: boolean; renamed?: { id: string; name: string }; error?: string };
 type Turn = { me: string; reply: Reply | null };
 
 /** `inside` fixes the search to one place. Otherwise the user picks one of `places`, or all of them. */
 export function Finder({ name, setting, examples, places, inside }: { name?: string; setting: LangSetting; examples: string[]; places: { id: string; name: string }[]; inside?: { id: string; name: string } }) {
   const router = useRouter(), [turn, setTurn] = useState<Turn | null>(null), [matches, setMatches] = useState<Match[]>([]), [selected, setSelected] = useState<string | null>(null);
   const [text, setText] = useState(""), [busy, setBusy] = useState(false), [error, setError] = useState(""), [query, setQuery] = useState<string[]>([]), [seen, setSeen] = useState<string[]>([]);
-  const [lang, setLang] = useState<Lang>(setting === "auto" ? "en" : setting), [picked, setPicked] = useState<string | null>(null), rooms = useRef<string[] | null>(null), container = inside?.id ?? picked, last = useRef<Reply | null>(null), results = useRef<HTMLDivElement>(null);
+  const [lang, setLang] = useState<Written>(setting === "auto" ? "en" : written(setting)), [picked, setPicked] = useState<string | null>(null), rooms = useRef<string[] | null>(null), container = inside?.id ?? picked, last = useRef<Reply | null>(null), results = useRef<HTMLDivElement>(null);
   const [checking, setChecking] = useState<{ done: number; all: number } | null>(null), [stuck, setStuck] = useState(""), tried = useRef(new Set<string>()), search = useRef(0), [relook, setRelook] = useState<{ done: number; all: number } | null>(null), open = useRef<string | null>(null), gone = useRef(false), working = useRef(false);
   useEffect(() => { gone.current = false; return () => { gone.current = true; }; }, []);
 
@@ -79,7 +81,7 @@ export function Finder({ name, setting, examples, places, inside }: { name?: str
     finally { setBusy(false); }
   }
   const { orb, supported, listening, opening, interim, error: micError, start, stop } = useVoice(setting, ask);
-  const status = busy ? "Looking through your photos…" : listening ? interim || (opening ? "Starting the microphone. Allow it if your browser asks." : "Listening…") : supported ? "Tap and ask" : "Type your question below";
+  const status = busy ? "Looking through your photos…" : listening ? roman(interim) || (opening ? "Starting the microphone. Allow it if your browser asks." : "Listening…") : supported ? "Tap and ask" : "Type your question below";
 
   return <div className="grid gap-6">
     {inside ? <h2 className="text-center">Find something in {inside.name}</h2> : <h1 className="text-center">{name ? `${name}, what did you lose?` : "What did you lose?"}</h1>}
@@ -94,8 +96,8 @@ export function Finder({ name, setting, examples, places, inside }: { name?: str
     {(error || micError) && <p role="alert" className="text-center text-bad">{error || micError}</p>}
     {!turn && examples.length > 0 && <div className="flex flex-wrap justify-center gap-2">{examples.map((x) => <button key={x} className="chip" onClick={() => ask(x)}>{x}</button>)}</div>}
     <div ref={results} className="grid scroll-mt-4 gap-4">
-      {turn && <div className="grid gap-2"><p className="ml-auto max-w-[85%] rounded-3xl rounded-br-md bg-[#0b62e0] px-4 py-2 text-white">{turn.me}</p>
-        {turn.reply && <div aria-live="polite" data-testid="answer" className="card rise max-w-[92%] rounded-bl-md text-lg" lang={turn.reply.lang === "hi" ? "hi" : undefined}>{turn.reply.answer}</div>}</div>}
+      {turn && <div className="grid gap-2"><p className="ml-auto max-w-[85%] rounded-3xl rounded-br-md bg-[#0b62e0] px-4 py-2 text-white">{roman(turn.me)}</p>
+        {turn.reply && <div aria-live="polite" data-testid="answer" className="card rise max-w-[92%] rounded-bl-md text-lg">{turn.reply.answer}</div>}</div>}
       {matches.map((m, i) => <MatchCard key={m.detection.id} m={m} lang={lang} first={i === 0} only={matches.length === 1 && turn?.reply?.answer === m.answer} selected={selected === m.detection.id} onSelect={() => setSelected(m.detection.id)} onNamed={(n) => setMatches((l) => l.map((x) => (x.detection.id === m.detection.id ? { ...x, itemName: n } : x)))} />)}
       {matches.length > 0 && <button className="btn" disabled={busy} onClick={() => ask("wahan nahi hai")}>It is not there. Show older places</button>}
       {checking && <div className="card relative grid gap-3 overflow-hidden" role="status"><p>Checking {checking.all === 1 ? "that photo" : `photo ${Math.min(checking.done + 1, checking.all)} of ${checking.all}`} now. Keep this page open.</p><div className="h-2 overflow-hidden rounded-full bg-line"><div className="h-full origin-left bg-cyan transition-transform" style={{ transform: `scaleX(${checking.done / checking.all})` }} /></div><span className="sweep" /></div>}
@@ -106,11 +108,11 @@ export function Finder({ name, setting, examples, places, inside }: { name?: str
   </div>;
 }
 
-function MatchCard({ m, lang, first, only, selected, onSelect, onNamed }: { m: Match; lang: Lang; first: boolean; only: boolean; selected: boolean; onSelect: () => void; onNamed: (n: string) => void }) {
+function MatchCard({ m, lang, first, only, selected, onSelect, onNamed }: { m: Match; lang: Written; first: boolean; only: boolean; selected: boolean; onSelect: () => void; onNamed: (n: string) => void }) {
   const [naming, setNaming] = useState(false), [value, setValue] = useState(m.itemName ?? ""), { busy, error, run } = useAction(), d = m.detection;
   return <article className={`card rise grid gap-3 ${selected ? "border-cyan" : ""}`} data-testid="match">
     <button type="button" onClick={onSelect} aria-pressed={selected} aria-label={`Select ${m.itemName ?? d.label} in ${m.space}`} className="block w-full cursor-pointer text-left"><BoxedPhoto url={m.photo.url} width={m.photo.width} height={m.photo.height} box={d} alt={`${d.label} in ${m.space}`} zoom={first || selected} /></button>
-    <div><h2 className="capitalize">{m.itemName ?? d.label}</h2>{!only && <p className="text-soft">{m.answer}</p>}{d.confidence < 0.6 && <p className="text-[15px] text-violet">The AI is not very sure about this one.</p>}</div>
+    <div><h2 className="capitalize">{roman(m.itemName ?? d.label)}</h2>{!only && <p className="text-soft">{m.answer}</p>}{d.confidence < 0.6 && <p className="text-[15px] text-violet">The AI is not very sure about this one.</p>}</div>
     <div className="flex flex-wrap gap-2"><Link className="btn btn-main flex-1 whitespace-nowrap" href={`/guide/${d.id}?lang=${lang}`}>Take me there</Link><Link className="btn" href={`/live/${d.id}?lang=${lang}`}>Live look</Link><button className="btn" onClick={() => { onSelect(); setNaming(!naming); }} aria-expanded={naming}>{m.itemName ? "Rename" : "Name it"}</button></div>
     {naming && <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); run(() => setItemName(d.id, value), () => { onNamed(value.trim()); setNaming(false); }); }}><input className="field" autoFocus value={value} onChange={(e) => setValue(e.target.value)} maxLength={60} required aria-label="Name for this item" placeholder="My car key" /><button className="btn" disabled={busy}>Save</button></form>}
     {error && <p role="alert" className="text-bad">{error}</p>}

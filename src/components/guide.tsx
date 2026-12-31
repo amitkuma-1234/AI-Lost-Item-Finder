@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import type { Step } from "@/lib/navigation";
-import type { Lang, LangSetting } from "@/lib/types";
+import type { LangSetting, Written } from "@/lib/types";
 import { parseIntent } from "@/lib/words";
 import { BoxedPhoto } from "./boxed-photo";
 import { Icon } from "./icons";
@@ -12,14 +12,13 @@ import { speak, useVoice } from "./voice";
 
 const SAY = {
   en: { seen: "Last seen", next: "Next", back: "Previous step", again: "Say again", found: "Found it", missing: "Not there", live: "Live look", talk: "Say it", listening: "Listening…", heard: "Say next, again or found it.", title: "Found it!", great: "Great! Glad you found it.", put: "Put it in a new place? Take a photo there so Blifark knows.", done: "Done", photo: "Take a photo", note: "Left and right are as seen in the photo." },
-  hi: { seen: "आख़िरी बार", next: "आगे", back: "पिछला कदम", again: "फिर से बोलो", found: "मिल गया", missing: "वहां नहीं है", live: "लाइव कैमरा", talk: "बोलिए", listening: "सुन रहा हूं…", heard: "आगे, फिर से या मिल गया बोलिए।", title: "मिल गया!", great: "बहुत बढ़िया! आपकी चीज़ मिल गई।", put: "नई जगह रख रहे हैं? वहां की एक फ़ोटो ले लीजिए।", done: "ठीक है", photo: "फ़ोटो लीजिए", note: "बाएं और दाएं वैसे हैं जैसे फ़ोटो में दिखते हैं।" },
   hinglish: { seen: "Aakhri baar", next: "Aage", back: "Pichhla step", again: "Phir se", found: "Mil gaya", missing: "Wahan nahi hai", live: "Live look", talk: "Boliye", listening: "Sun raha hoon…", heard: "Aage, phir se ya mil gaya boliye.", title: "Mil gaya!", great: "Bahut badhiya! Aapki cheez mil gayi.", put: "Nayi jagah rakh rahe hain? Wahan ki ek photo le lijiye.", done: "Theek hai", photo: "Photo lijiye", note: "Left aur right waise hain jaise photo mein dikhte hain." },
-} satisfies Record<Lang, Record<string, string>>;
+} satisfies Record<Written, Record<string, string>>;
 type Photo = { url: string | null; width: number; height: number };
-export function Guide({ id, title, seen, steps, photo, lang, setting, rooms, from, older }: { id: string; title: string; seen: string; steps: Step[]; photo: Photo; lang: Lang; setting: LangSetting; rooms: { id: string; name: string }[]; from: string | null; older: { id: string; text: string }[] }) {
+export function Guide({ id, title, seen, steps, photo, lang, setting, rooms, from, older }: { id: string; title: string; seen: string; steps: Step[]; photo: Photo; lang: Written; setting: LangSetting; rooms: { id: string; name: string }[]; from: string | null; older: { id: string; text: string }[] }) {
   const router = useRouter(), t = SAY[lang], [i, setI] = useState(0), [mode, setMode] = useState<"guide" | "found" | "missing">("guide"), step = steps[Math.min(i, steps.length - 1)], last = i >= steps.length - 1;
   useEffect(() => { if (mode === "guide") speak(step.speech, lang); }, [step, lang, mode]);
-  const found = useCallback(() => { setMode("found"); navigator.vibrate?.([40, 60, 90]); speak(SAY[lang === "en" ? "en" : "hi"].great, lang); }, [lang]);
+  const found = useCallback(() => { setMode("found"); navigator.vibrate?.([40, 60, 90]); speak(lang === "en" ? SAY.en.great : "बहुत बढ़िया! आपकी चीज़ मिल गई।", lang); }, [lang]);
   const [heard, setHeard] = useState("");
   const { orb, supported, listening, opening, interim, error: micError, start, stop } = useVoice(setting, (said) => {
     const x = parseIntent(said).type; setHeard("");

@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Icon } from "./icons";
-const TABS = [["/home", "Find", "find"], ["/spaces", "Places", "rooms"], ["/items", "My things", "tag"], ["/leaving", "Leaving", "door"], ["/settings", "Settings", "gear"]] as const;
+const TABS = [["/spaces", "Places", "rooms"], ["/home", "Find", "find"], ["/items", "My things", "tag"], ["/leaving", "Leaving", "door"], ["/settings", "Settings", "gear"]] as const;
 export function Nav() {
   const path = usePathname();
   if (path.startsWith("/guide") || path.startsWith("/live")) return null;

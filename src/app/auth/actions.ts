@@ -39,6 +39,6 @@ export async function reset(_: FormState, f: FormData): Promise<FormState> {
   const { error } = await db.auth.updateUser({ password });
   if (error) return { error: explain(error.code) };
   await db.auth.signOut({ scope: "others" });
-  redirect("/home");
+  redirect("/spaces");
 }
 export async function logout() { const db = await createClient(); await db.auth.signOut({ scope: "local" }); redirect("/"); }

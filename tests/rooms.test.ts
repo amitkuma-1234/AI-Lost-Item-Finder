@@ -28,7 +28,7 @@ it("the container is said only when there are several", () => {
 });
 it("the side of the room chosen by the user is part of the answer and the guidance", () => {
   const d = det("1", "p", "s", "2026-01-01T00:00:00Z");
-  expect(tell(d, "Key", "Kitchen", "hinglish", undefined, SIDE.left).answer).toContain("Kitchen mein, left side."); expect(tell(d, "Key", "Kitchen", "hi", undefined, SIDE.up).answer).toContain("ऊपर की तरफ़"); expect(tell(d, "Key", "Kitchen", "en", undefined, SIDE.front).answer).toMatch(/seen in Kitchen\. Photo/);
+  expect(tell(d, "Key", "Kitchen", "hinglish", undefined, SIDE.left).answer).toContain("Kitchen mein dekha gaya: left side."); expect(tell(d, "Key", "Kitchen", "hi", undefined, SIDE.up).speech).toContain("ऊपर की तरफ़"); expect(tell(d, "Key", "Kitchen", "en", undefined, SIDE.front).answer).toMatch(/seen in Kitchen\. Photo/);
   expect(buildSteps({ detection: d, name: "Key", room: "Kitchen", lang: "en", side: SIDE.right })[1].text).toContain("This photo shows the right side of the room. Stand where");
 });
 it("of several photos from one visit the clearest wins, but a later visit always wins", () => {

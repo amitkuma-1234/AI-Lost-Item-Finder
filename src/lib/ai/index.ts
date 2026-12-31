@@ -1,7 +1,8 @@
 import "server-only";
 import { z } from "zod";
 import { iou } from "../boxes";
-import type { Box, Lang, Phrase } from "../types";
+import { roman } from "../roman";
+import type { Box, Phrase, Written } from "../types";
 import type { Verdict } from "../matching";
 import { anthropicProvider } from "./anthropic";
 import { geminiProvider } from "./gemini";
@@ -65,6 +66,15 @@ Return an empty list if there are no such objects.`], "medium");
   return kept;
 }
 
+/** Looks at one find up close before it is believed. Someone who searches for glasses easily takes the handles of scissors for them. */
+export async function confirms(near: Img, around: Img, wanted: string, marked: string[]): Promise<boolean> {
+  const schema = z.object({ what_it_is: z.string(), same_kind: z.enum(["yes", "no", "unsure"]) }), system = `You check a find in a photo with a fresh eye. ${RULES}`;
+  const parts = ["Close up:", near, "The same spot with its surroundings:", around, `what_it_is: first name the object in the middle of the close up from its shape and surroundings alone.${marked.length ? ` An earlier look named what is at this spot: ${JSON.stringify(marked.slice(0, 5))}.` : ""}
+same_kind: someone asked for ${JSON.stringify(wanted)} (English, Hindi or Hinglish, a name or a description). "yes" only if the object really is that, "no" if it is something else, a part of something else or only similar, "unsure" if it is too small or unclear to tell.`];
+  const out = isLocal() ? await lookAt(schema, system, parts) : await provider().ask(schema, system, parts, "low");
+  return out.same_kind === "yes";
+}
+
 export async function compare(known: Img, fresh: Img, about: string): Promise<Verdict> {
   const system = `You decide whether two photos show the same physical object. ${RULES}`, question = `The known object was described as: ${JSON.stringify(about)}. Compare shape, colour, size, logo, attachments and wear. Lighting and angle may differ. Many objects are mass produced: answer "yes" only when distinguishing features agree, "unsure" when it is the same kind but nothing sets it apart, "no" when features conflict. confidence is 0 to 1.`;
   if (isLocal()) return hasGroq() ? groqCompare(known, fresh, system, question) : { same: "unsure", confidence: 0.5 }; // the user is asked instead
@@ -103,15 +113,15 @@ Return an empty list if there are none.`];
 }
 
 /** Answers a question about one thing in a photo, from what is visible there and nothing else. */
-export async function tellAbout(img: Img, thing: { name: string; box: Box }, question: string, lang: Lang): Promise<{ answer: string; speech: string }> {
+export async function tellAbout(img: Img, thing: { name: string; box: Box }, question: string, lang: Written): Promise<{ answer: string; speech: string }> {
   const at = (n: number) => `${Math.round(n * 100)}%`, { x, y, w, h } = thing.box;
   const schema = z.object({ answer: z.string(), spoken: z.string() }), system = `You answer questions about one photo for someone looking for their things. ${RULES}`;
   const parts = [img, `The question is about the ${JSON.stringify(thing.name)} that lies ${at(x)} to ${at(x + w)} from the left and ${at(y)} to ${at(y + h)} from the top of the photo.
 Question: ${JSON.stringify(question.slice(0, 300))}
-Answer in 1 or 2 short, natural, friendly sentences in ${{ en: "simple English", hi: "simple Hindi in Devanagari", hinglish: "simple Hinglish in Latin letters" }[lang]}. Say what is visible as a fact, and say "it looks like" for what you only conclude. If the photo does not show the answer, or is too dark or blurred, say so. Say a device is charging only if you see its cable plugged in at both ends or a charging light; otherwise say what you do see. This is an older photo, not a live view. No percentages or coordinates.
+Answer in 1 or 2 short, natural, friendly sentences in ${{ en: "simple English", hinglish: 'simple Hindi written in English letters only, as people type it in chats ("Haan, laptop khula hai.")' }[lang]}. Say what is visible as a fact, and say "it looks like" for what you only conclude. If the photo does not show the answer, or is too dark or blurred, say so. Say a device is charging only if you see its cable plugged in at both ends or a charging light; otherwise say what you do see. This is an older photo, not a live view. No percentages or coordinates.
 spoken: the same answer to be read aloud, ${lang === "en" ? "in English" : "in Hindi in Devanagari"}.`];
   const out = isLocal() ? await lookAt(schema, system, parts) : await provider().ask(schema, system, parts, "low");
-  const answer = out.answer.trim().slice(0, 600); if (!answer) throw new AiError("bad_output");
+  const answer = roman(out.answer.trim().slice(0, 600)); if (!answer) throw new AiError("bad_output");
   return { answer, speech: out.spoken.trim().slice(0, 600) || answer };
 }
 

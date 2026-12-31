@@ -2,12 +2,12 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { Look } from "@/lib/ai";
-import type { Box, Lang } from "@/lib/types";
+import type { Box, Written } from "@/lib/types";
 import { grab, hasFrame, useCamera } from "./camera";
 import { speak } from "./voice";
 
 const GAP = 3500, MAX = 40; // one frame every few seconds, then a pause, to keep AI cost low
-export function LiveLook({ id, name, lang }: { id: string; name: string; lang: Lang }) {
+export function LiveLook({ id, name, lang }: { id: string; name: string; lang: Written }) {
   const { video, state } = useCamera(), [on, setOn] = useState(true), [box, setBox] = useState<(Box & { item: boolean; text: string }) | null>(null), [note, setNote] = useState("Move the camera slowly around the room."), [size, setSize] = useState({ w: 4, h: 3 }), said = useRef("");
   useEffect(() => {
     if (state !== "on" || !on) return;
@@ -22,8 +22,8 @@ export function LiveLook({ id, name, lang }: { id: string; name: string; lang: L
         const res = await fetch("/api/live", { method: "POST", body: f, signal: abort.signal }), r = (await res.json()) as Look & { error?: string };
         if (off) return;
         if (!res.ok) { setNote(r.error ?? "Live look stopped."); if ([401, 404, 429, 503].includes(res.status)) { setOn(false); return; } }
-        else if (r.item) { setBox({ ...r.item, item: true, text: name }); setNote(lang === "hi" ? "यह देखो, यहां है!" : lang === "en" ? "Look, here it is!" : "Yeh dekho, yahan hai!"); navigator.vibrate?.([40, 60, 90]); speak(lang === "en" ? "Look, here it is!" : "यह देखो, यहां है!", lang); setOn(false); return; }
-        else if (r.landmark) { const n = r.landmark.name[lang]; setBox({ ...r.landmark.box, item: false, text: n }); setNote(lang === "en" ? `I can see the ${n}. Look near it.` : lang === "hi" ? `${n} दिख रहा है। उसके पास देखिए।` : `${n} dikh raha hai. Uske paas dekhiye.`); if (said.current !== r.landmark.name.en) { said.current = r.landmark.name.en; speak(lang === "en" ? `I can see the ${n}. Look near it.` : `${r.landmark.name.hi} दिख रहा है। उसके पास देखिए।`, lang); } }
+        else if (r.item) { setBox({ ...r.item, item: true, text: name }); setNote(lang === "en" ? "Look, here it is!" : "Yeh dekho, yahan hai!"); navigator.vibrate?.([40, 60, 90]); speak(lang === "en" ? "Look, here it is!" : "यह देखो, यहां है!", lang); setOn(false); return; }
+        else if (r.landmark) { const n = r.landmark.name[lang]; setBox({ ...r.landmark.box, item: false, text: n }); setNote(lang === "en" ? `I can see the ${n}. Look near it.` : `${n} dikh raha hai. Uske paas dekhiye.`); if (said.current !== r.landmark.name.en) { said.current = r.landmark.name.en; speak(lang === "en" ? `I can see the ${n}. Look near it.` : `${r.landmark.name.hi} दिख रहा है। उसके पास देखिए।`, lang); } }
         else { setBox(null); setNote("Not in view yet. Keep moving slowly."); }
       } catch { if (!off) setNote("Connection problem. Still trying."); }
       if (!off) timer = window.setTimeout(look, GAP);

@@ -4,7 +4,9 @@
 
 **Lost Items. Found Intelligently.** Photograph your rooms, then ask "Meri car ki key kahan hai?" in Hindi, English or Hinglish. Blifark shows the photo, boxes the key, says where it was last seen and guides you there.
 
-**How it answers:** it says and writes the room, the date of the photo, which way to look and the exact spot, and boxes the thing in the photo. **Take me there** shows the same way one step at a time. All of it comes from the photo, never from a guess. You can go on asking: "what is beside it?", "is it open?", "what is on the table?", "bedroom mein kya kya hai". When something is not found, the three newest photos are looked at again closely for that one thing. Questions in Hindi script are answered in Hindi; English and Hinglish are answered in English, unless you choose a language in Settings.
+**How it answers:** it says and writes the room, the date of the photo, which way to look and the exact spot, and boxes the thing in the photo. **Take me there** shows the same way one step at a time. All of it comes from the photo, never from a guess. You can go on asking: "what is beside it?", "is it open?", "what is on the table?", "bedroom mein kya kya hai". When something is not found, the three newest photos are looked at again closely for that one thing. English is answered in English. Hindi, spoken or typed in any script, is answered in Hindi written in English letters ("Car key ko aakhri baar Bedroom mein dekha gaya tha") and read aloud by a Hindi voice. You can fix the language in Settings.
+
+**How it is organised:** after login you see your places (Home, Office, Hostel or any name), each as one card with a search bar on top. A place opens to its rooms, with its own search for rooms and things. A room opens to its photos. Places, rooms and single photos can each be deleted there, after a confirmation.
 
 **It also counts and understands descriptions:** "How many shampoo bottles are in the bathroom?" gives the number and where they are, and says which ones it is not sure about. "Something round that glows" or "I need something to make tea" finds the thing without its name.
 

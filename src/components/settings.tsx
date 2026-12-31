@@ -2,10 +2,10 @@
 import { useState, useSyncExternalStore } from "react";
 import { saveProfile } from "@/app/(app)/actions";
 import { useAction } from "./use-action";
-const LANGS = [["auto", "Match how I speak"], ["hinglish", "Hinglish"], ["hi", "हिंदी"], ["en", "English"]];
+const LANGS = [["auto", "Match how I speak"], ["hinglish", "Hindi (English letters)"], ["en", "English"]];
 const watch = (f: () => void) => { const o = new MutationObserver(f); o.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] }); return () => o.disconnect(); };
 export function Settings({ name: n, lang: l }: { name: string; lang: string }) {
-  const [name, setName] = useState(n), [lang, setLang] = useState(l), [saved, setSaved] = useState(false), { busy, error, run } = useAction(), light = useSyncExternalStore(watch, () => document.documentElement.dataset.theme === "light", () => false);
+  const [name, setName] = useState(n), [lang, setLang] = useState(l === "hi" ? "hinglish" : l), [saved, setSaved] = useState(false), { busy, error, run } = useAction(), light = useSyncExternalStore(watch, () => document.documentElement.dataset.theme === "light", () => false);
   const theme = (v: "light" | "dark") => { if (v === "light") document.documentElement.dataset.theme = v; else delete document.documentElement.dataset.theme; try { localStorage.setItem("theme", v); } catch { /* private mode */ } };
   return <><form className="card grid gap-4" onSubmit={(e) => { e.preventDefault(); setSaved(false); run(() => saveProfile(name, lang), () => setSaved(true)); }}><label className="grid gap-1">Your name<input className="field" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} /></label>
       <fieldset className="grid gap-2"><legend className="mb-1">Answers in</legend><div className="flex flex-wrap gap-2">{LANGS.map(([v, t]) => <button type="button" key={v} className="chip" aria-pressed={lang === v} onClick={() => setLang(v)}>{t}</button>)}</div></fieldset><button className="btn btn-main" disabled={busy}>Save</button>{saved && <p role="status" className="text-cyan">Saved.</p>}{error && <p role="alert" className="text-bad">{error}</p>}</form>

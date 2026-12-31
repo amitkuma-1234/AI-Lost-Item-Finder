@@ -1,8 +1,9 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
-import { createInvite, leaveSpace, moveSpace, removeMember, removeSpace, renameSpace } from "@/app/(app)/actions";
+import { useState, type ReactNode } from "react";
+import { createInvite, leaveSpace, moveSpace, removeMember, removePhoto, removeSpace, renameSpace } from "@/app/(app)/actions";
 import { analyze } from "@/lib/check";
+import { Icon } from "./icons";
 import { useAction } from "./use-action";
 
 /** `shown` is the reason the photo card already displays, so it is not repeated here. */
@@ -14,6 +15,17 @@ export function Retry({ id, label, shown }: { id: string; label: string; shown?:
 export function Confirm({ label, sure, onYes, busy }: { label: string; sure: string; onYes: () => void; busy?: boolean }) {
   const [ask, setAsk] = useState(false);
   return ask ? <div role="group" className="grid gap-2"><p>{sure}</p><div className="flex gap-2"><button className="btn border-bad text-bad" disabled={busy} onClick={onYes}>Yes, {label.toLowerCase()}</button><button className="btn" autoFocus onClick={() => setAsk(false)}>Keep</button></div></div> : <button className="btn text-bad" onClick={() => setAsk(true)}>{label}</button>;
+}
+/** A card in a list with its own delete button. The question takes the place of the card, so it is clear what will go. */
+export function Deletable({ name, sure, busy, error, onYes, testid, tall, children }: { name: string; sure: string; busy: boolean; error: string; onYes: () => void; testid: string; tall?: boolean; children: ReactNode }) {
+  const [ask, setAsk] = useState(false);
+  return <li className="card overflow-hidden p-0" data-testid={testid}>{ask ? <div role="group" aria-label={`Delete ${name}`} className="grid gap-3 p-4"><p className="break-words">{sure}</p><div className="flex flex-wrap gap-2"><button className="btn border-bad px-4 text-bad" disabled={busy} onClick={onYes}>{busy ? "Deleting…" : "Yes, delete"}</button><button className="btn px-4" autoFocus disabled={busy} onClick={() => setAsk(false)}>Keep</button></div>{error && <p role="alert" className="text-bad">{error}</p>}</div>
+    : <div className={tall ? "relative" : "flex items-center"}>{children}<button className={`grid size-12 shrink-0 cursor-pointer place-items-center rounded-2xl ${tall ? "absolute top-1.5 right-1.5 bg-black/60 text-white" : "mr-2 text-soft hover:text-bad"}`} aria-label={`Delete ${name}`} onClick={() => setAsk(true)}><Icon name="trash" size={20} /></button></div>}</li>;
+}
+/** One photo in a room's gallery. Deleting it leaves every other photo alone. */
+export function PhotoCard({ id, name, canDelete, children }: { id: string; name: string; canDelete: boolean; children: ReactNode }) {
+  const { busy, error, run } = useAction();
+  return canDelete ? <Deletable tall testid="photo" name={name} sure="Delete this photo and what is marked in it? Other photos stay." busy={busy} error={error} onYes={() => run(() => removePhoto(id))}>{children}</Deletable> : <li className="card overflow-hidden p-0" data-testid="photo">{children}</li>;
 }
 export function SpaceTools({ id, container, containers, name, owner, members }: { id: string; container: string; containers: { id: string; name: string }[]; name: string; owner: boolean; members: { id: string; name: string }[] }) {
   const [value, setValue] = useState(name), [link, setLink] = useState(""), [copied, setCopied] = useState(false), { busy, error, run } = useAction();

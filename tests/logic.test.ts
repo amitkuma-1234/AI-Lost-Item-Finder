@@ -73,7 +73,7 @@ describe("guided navigation", () => {
     const others = [ball, on("1", "potted plant", 0.4, 0, { label_hi: "गमला" }), on("2", "notebook", 0.1, 0.65, { label_hi: "कॉपी" }), on("3", "camera", 0.72, 0.23), on("6", "pen", 0.12, 0.62, { w: 0.05, h: 0.05, y: 0.67 }), on("4", "belt", 0.2, 0.2, { confidence: 0.2 }), det("5", "wallet")];
     const s = buildSteps({ detection: ball, name: "Basketball", room: "Bedroom", lang: "en", others, now: new Date("2026-12-20T12:00:00Z") });
     expect(s.map((x) => x.text)).toEqual(["Basketball was last seen in Bedroom. The photo is from today, 3:30 pm.", "Stand where the photo was taken and look to your left, towards the top of the view.", "It is right here, left of the potted plant. The notebook is below it in the photo, and the camera is to its right."]);
-    expect(buildSteps({ detection: ball, name: "बास्केटबॉल", room: "Bedroom", lang: "hi", others })[2].text).toBe("यह रहा, गमला के बाईं तरफ़। कॉपी फ़ोटो में इससे नीचे है और camera इसके दाईं तरफ़ है।");
+    expect(buildSteps({ detection: ball, name: "बास्केटबॉल", room: "Bedroom", lang: "hi", others })[2].speech).toBe("यह रहा, गमला के बाईं तरफ़। कॉपी फ़ोटो में इससे नीचे है और camera इसके दाईं तरफ़ है।");
   });
   it("route handles loops", () => expect(route([...links, { from_space: "kit", to_space: "hall", hint: "back" }], "hall", "bed")).toHaveLength(2));
 });
@@ -82,7 +82,13 @@ describe("conversation", () => {
   it.each([["aage", "next"], ["next", "next"], ["आगे", "next"], ["phir se", "repeat"], ["mil gaya", "found"], ["Mil gayi!", "found"], ["मिल गई", "found"], ["wahan nahi hai", "not_there"], ["it's not there", "not_there"], ["take me there", "guide"], ["le chalo", "guide"], ["aur kahan", "more"], ["ghar se nikal raha hoon", "leaving"], ["", "empty"], ["meri key kahan hai", "find"], ["yeh kahan hai", "find"]])("%s -> %s", (t, type) => expect(parseIntent(t).type).toBe(type));
   it.each([["yeh meri car key hai", "car key"], ["this is my office key", "office key"], ["ये मेरी चाबी है", "चाबी"]])("naming: %s", (t, name) => expect(parseIntent(t)).toEqual({ type: "name", name }));
   it("answers in the language used", () => {
-    expect(detectLang("where is my key")).toBe("en"); expect(detectLang("meri key kahan hai")).toBe("en"); expect(detectLang("aage", "auto", "hi")).toBe("en"); expect(detectLang("next", "auto", "hi")).toBe("hi"); expect(detectLang("मेरी चाबी")).toBe("hi"); expect(detectLang("मेरी चाबी", "hinglish")).toBe("hinglish");
+    expect(detectLang("where is my key")).toBe("en"); for (const q of ["meri key kahan hai", "Meri bottle kahan hai?", "bathroom me kitne shampoo hai", "मेरी चाबी", "aage"]) expect(detectLang(q), q).toBe("hinglish");
+    expect(detectLang("next", "auto", "hinglish")).toBe("hinglish"); expect(detectLang("how many keys are in the main hall")).toBe("en"); expect(detectLang("मेरी चाबी", "en")).toBe("en"); expect(detectLang("where is my key", "hi")).toBe("hinglish");
+  });
+  it("writes English letters only, whatever was asked, and speaks Hindi from Hindi script", () => {
+    const hindi = /[\u0900-\u097f]/, d = det("k", "key");
+    for (const l of ["hi", "hinglish", "en"] as const) for (const r of [tell(d, "मेरी चाबी", "रसोई", l), missing("चश्मा", "रसोई", l), ...buildSteps({ detection: d, name: "चाबी", room: "रसोई", lang: l }).map((s) => ({ answer: s.text, speech: s.speech }))]) { expect(r.answer).not.toMatch(hindi); expect(hindi.test(r.speech)).toBe(l !== "en"); }
+    expect(missing("चश्मा", null, "hinglish").answer).toMatch(/^Chashma ko abhi kisi photo mein/);
   });
   it("says last seen with a date", () => {
     const now = new Date("2026-12-29T10:00:00Z");

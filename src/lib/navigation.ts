@@ -1,5 +1,5 @@
 import type { Box, Detection, Lang, Phrase, SpaceLink } from "./types";
-import { phrase, placeOf, plural, spokenLang, when } from "./answers";
+import { both, phrase, placeOf, plural, when } from "./answers";
 
 export type Step = { kind: "path" | "room" | "look" | "spot"; text: string; speech: string; box: Box | null };
 
@@ -47,7 +47,6 @@ function tell(me: Box, things: Detection[], l: Lang): string {
   const by = new Map<string, Detection[]>(); for (const x of things) { const side = beside(me, x)[l]; by.set(side, [...(by.get(side) ?? []), x]); }
   return [...by].map(([side, xs]) => l === "en" ? `${list(xs.map((x) => `the ${x.label}`), l)} ${xs.length > 1 || plural(xs[0].label) ? "are" : "is"} ${side}` : `${list(xs.map((x) => called(x, l)), l)} ${side} ${l === "hi" ? (xs.length > 1 ? "हैं" : "है") : xs.length > 1 ? "hain" : "hai"}`).join({ en: ", and ", hi: " और ", hinglish: " aur " }[l]);
 }
-const both = (f: (l: Lang) => string, lang: Lang) => ({ answer: f(lang), speech: f(spokenLang(lang)) });
 const big = (s: string) => `${s[0].toUpperCase()}${s.slice(1)}`;
 
 /** The answer to "where is it?": room, surface, neighbours, part of the photo and date, in two or three sentences. */
@@ -79,8 +78,8 @@ export function whatIsIn(list: Detection[], where: string, lang: Lang) {
 
 /** 3 to 5 steps: way there (only from the user's own map), room, which way to look, exact spot with what lies around it. Nothing is invented. */
 export function buildSteps(o: { detection: Detection; name: string; room: string; lang: Lang; links?: SpaceLink[]; from?: string | null; side?: Phrase | null; others?: Detection[]; now?: Date }): Step[] {
-  const { detection: d, name, room, lang } = o, s = spokenLang(lang), me: Box = { x: d.x, y: d.y, w: d.w, h: d.h }, steps: Step[] = [];
-  const add = (kind: Step["kind"], f: (l: Lang) => string, box: Box | null) => steps.push({ kind, text: f(lang), speech: f(s), box });
+  const { detection: d, name, room, lang } = o, me: Box = { x: d.x, y: d.y, w: d.w, h: d.h }, steps: Step[] = [];
+  const add = (kind: Step["kind"], f: (l: Lang) => string, box: Box | null) => { const { answer: text, speech } = both(f, lang); steps.push({ kind, text, speech, box }); };
   const path = o.from && o.from !== d.space_id ? route(o.links ?? [], o.from, d.space_id) : null;
   if (path?.length) {
     const hints = path.map((l) => l.hint.trim());

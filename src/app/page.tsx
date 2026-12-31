@@ -10,7 +10,7 @@ const STEPS = [["Photograph your rooms", "One photo of each table, shelf and dra
 const MORE = [["tag", "Moved things", "Name your keys once. When they turn up in a newer photo, their place updates. If Blifark is not sure, it asks you."], ["door", "Before you leave", "Mark what you carry. Check it all in one go before you step out."], ["rooms", "Shared with family", "Invite someone to one room, and remove them whenever you like."], ["camera", "Live look", "Point your camera at the table and let Blifark look with you."]] as const;
 
 export default async function Landing() {
-  if ((await session()).userId) redirect("/home");
+  if ((await session()).userId) redirect("/spaces");
   return <div className="mx-auto max-w-6xl px-5 py-5">
     <header className="flex items-center justify-between gap-3"><Logo /><Link className="btn" href="/login">Log in</Link></header>
     <main>

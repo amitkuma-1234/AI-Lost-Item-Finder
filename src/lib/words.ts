@@ -1,4 +1,4 @@
-import type { Lang, LangSetting } from "./types";
+import type { Lang, LangSetting, Written } from "./types";
 
 /** Folds common Hinglish spellings together: chaabi, chabhi and chabi all become "chabi". */
 export function fold(word: string): string {
@@ -86,13 +86,14 @@ export function contentWords(text: string): string[] {
   return words(t).filter((w) => !STOP.has(fold(w))).map(concept);
 }
 
-const HINGLISH = /\b(hai|hain|kahan|kaha|kidhar|mera|meri|mere|mein|nahi|dikhao|batao|dhoondo|dhundo|yeh|woh|aage|phir|gaya|gayi|karo|chalo|rakha|rakhi|thi|wala|wali)\b/i;
-/** Hindi script is answered in Hindi. English and Hinglish are both answered in English, unless the user chose a language. */
-export function detectLang(text: string, setting: LangSetting = "auto", previous: Lang = "en"): Lang {
-  if (setting !== "auto") return setting;
-  if (/[ऀ-ॿ]/.test(text)) return "hi";
-  if (HINGLISH.test(text)) return "en"; // also when it is a short reply
-  return words(text).length >= 3 ? "en" : previous;
+const HINGLISH = /\b(hai|hain|kahan|kahaan|kaha|kidhar|mer[aei]|apn[aei]|mein|nahi|nahin|kya|kitn[aei]|kaun\w*|konsa|dikha\w*|bata\w*|dhoo?nd\w*|dhund\w*|yeh|woh|usk[aeio]|isk[aeio]|aage|phir|gay[aei]|karo|chalo|rakh[aei]|rah[aei]|thi|wal[aei]|aur|kuch|koi|neeche|andar|paas|mil|ki|ka|ke|ghar|chahiye|karn[aei])\b/i;
+/** How an answer is written. Hindi always comes in English letters, never in Hindi script. */
+export const written = (lang: Lang): Written => (lang === "en" ? "en" : "hinglish");
+/** English is answered in English, Hindi and Hinglish in Hindi, unless the user chose a language. */
+export function detectLang(text: string, setting: LangSetting = "auto", previous: Lang = "en"): Written {
+  if (setting !== "auto") return written(setting);
+  if (/[ऀ-ॿ]/.test(text) || HINGLISH.test(text)) return "hinglish"; // also when it is a short reply
+  return words(text).length >= 3 ? "en" : written(previous);
 }
 
 export type Intent =
@@ -102,7 +103,7 @@ export type Intent =
   | { type: "next" | "repeat" | "found" | "not_there" | "guide" | "more" | "leaving" | "empty" };
 
 const has = (t: string, re: RegExp) => re.test(t);
-const FILL = new Set("anything any koi under underneath below behind neeche niche peeche piche कोई नीचे पीछे kitna kitne kitni kitney kitane many much number count total hain kaisa kaise kaisi kesa kese kesi dikhte look looks like shape size describe कितना कितने कितनी गिनती गिनो कुल कैसा कैसी कैसे आकार दिखता दिखती दिखते beside besides near nearby next close around inside under see visible there here everything thing things item items object objects all pass paas pas aas bagal aaspaas kuch kuchh sab saman samaan cheez cheezein chiz dikh dikhta paros पास आसपास बगल कुछ सब सामान चीज़ चीज़ें चीजें दिख दिखता open closed connected plugged charging charged hidden color colour khula khuli band juda rang खुला खुली बंद जुड़ा रंग चार्ज charge full empty which how he she room rooms kamra kamre house photo photos picture uske uski uska usko iske iski iska isko its them उसके उसकी उसका उसको इसके इसकी इसका इसको कमरा कमरे फोटो".split(" ").map(concept));
+const FILL = new Set("chalu chala switched turned off चालू anything any koi under underneath below behind neeche niche peeche piche कोई नीचे पीछे kitna kitne kitni kitney kitane many much number count total hain kaisa kaise kaisi kesa kese kesi dikhte look looks like shape size describe कितना कितने कितनी गिनती गिनो कुल कैसा कैसी कैसे आकार दिखता दिखती दिखते beside besides near nearby next close around inside under see visible there here everything thing things item items object objects all pass paas pas aas bagal aaspaas kuch kuchh sab saman samaan cheez cheezein chiz dikh dikhta paros पास आसपास बगल कुछ सब सामान चीज़ चीज़ें चीजें दिख दिखता open closed connected plugged charging charged hidden color colour khula khuli band juda rang खुला खुली बंद जुड़ा रंग चार्ज charge full empty which how he she room rooms kamra kamre house photo photos picture uske uski uska usko iske iski iska isko its them उसके उसकी उसका उसको इसके इसकी इसका इसको कमरा कमरे फोटो".split(" ").map(concept));
 /** Questions that are not "where is it?". Null for everything else. */
 function question(t: string, w: string[]): Intent | null {
   if (has(t, /\b(how many|count|number of|kitn[aeiy]\w*|kitane)\b|कितन|गिन/)) return { type: "count", words: w.filter((x) => !FILL.has(x)) };
@@ -113,7 +114,7 @@ function question(t: string, w: string[]): Intent | null {
   if (under.length && has(t, /\b(under|underneath|behind|neeche|niche|peeche|piche)\b|नीचे|पीछे/) && has(t, /\b(what|anything|something|kya|kuch|koi)\b|^(is|are) there|क्या|कुछ|कोई/)) return { type: "about", words: under };
   const what = has(t, /\b(what|kya)\b|क्या/), it = has(t, /\b(it|its|this|that|them|usk[aeio]|isk[aeio]|us|is ke|woh|wo|yeh|ye)\b|उस|इस|(^|\s)(वह|वो|यह|ये)(\s|$)/), words = w.filter((x) => !FILL.has(x));
   if (what && has(t, /\b(beside|next to|near|nearby|around|close to|paas|pass|bagal|aas ?paas)\b|पास|बगल/)) return { type: "around", words };
-  const state = has(t, /\b(open|closed|connected|plugged|charging|charged|hidden|colou?r|khul[aei]|band|jud[aei]|rang|charge ho)\b|खुल|बंद|जुड़|रंग|चार्ज हो/);
+  const state = has(t, /\b(open|closed|connected|plugged|charging|charged|hidden|colou?r|khul[aei]|band|jud[aei]|rang|charge ho|chal[au]|(switched|turned) (on|off))\b|खुल|चालू|बंद|जुड़|रंग|चार्ज हो/);
   if ((what || has(t, /^(is|are|does|has|which|how)\b/)) && (state || (it && !words.length))) return { type: "about", words };
   if (what && has(t, /\b(on|in|inside|under|see|visible|mein|me|main|par|pe|dikh\w*)\b|(^|\s)(में|मे|पर)(\s|$)|दिख/) && words.length < 3) return { type: "list", words };
   return null;

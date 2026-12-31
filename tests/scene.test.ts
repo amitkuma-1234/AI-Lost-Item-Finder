@@ -15,7 +15,7 @@ const all = [laptop, det("2", "pillow", 0.5, 0.4), det("3", "notebook", 0.7, 0.6
 describe("questions about the scene", () => {
   it.each([
     ["what is beside it?", "around"], ["what is next to my laptop", "around"], ["uske paas kya hai", "around"], ["उसके पास क्या है", "around"],
-    ["is it open?", "about"], ["what colour is it", "about"], ["is my laptop connected to the charger?", "about"], ["kya woh charge ho raha hai", "about"], ["क्या वह खुला है", "about"],
+    ["is it open?", "about"], ["what colour is it", "about"], ["is my laptop connected to the charger?", "about"], ["kya woh charge ho raha hai", "about"], ["क्या वह खुला है", "about"], ["kya gas stove chalu hai?", "about"], ["is the lamp switched on?", "about"],
     ["what is on the table?", "list"], ["bedroom mein kya kya hai", "list"], ["what can you see in the bedroom", "list"], ["बेडरूम में क्या है", "list"],
     // still ordinary searches
     ["where is my charger", "find"], ["meri key kahan hai", "find"], ["yeh kahan hai", "find"], ["what about my keys", "find"], ["I can't find my headphones", "find"], ["kya meri key table par dekhi thi", "find"], ["मेरा पर्स कहां है", "find"], ["phone", "find"], ["wahan nahi hai", "not_there"], ["yeh meri car key hai", "name"],
@@ -24,8 +24,9 @@ describe("questions about the scene", () => {
 });
 describe("answers about the scene", () => {
   const go = (o = {}) => whereIs({ detection: laptop, name: "Laptop", own: false, room: "Bedroom", lang: "en", others: all, now, ...o }).answer;
+  it("Hindi in English letters", () => expect(go({ lang: "hinglish" })).toBe("Laptop ko aakhri baar Bedroom mein dekha gaya tha, bed par, pillow ke right mein. Yeh photo mein right side hai. Notebook photo mein isse neeche hai. Photo aaj, 3:30 pm ki hai."));
   it("room, surface, neighbours, part of the photo and date", () => expect(go()).toBe("Your laptop was last seen in Bedroom, on the bed, right of the pillow. It is on the right side of the photo. The notebook is below it in the photo. The photo is from today, 3:30 pm."));
-  it("Hindi", () => expect(go({ lang: "hi", name: "लैपटॉप" })).toBe("लैपटॉप को आख़िरी बार Bedroom में देखा गया था, बिस्तर पर, तकिया के दाईं तरफ़। यह फ़ोटो में दाईं तरफ़ है। कॉपी फ़ोटो में इससे नीचे है। फ़ोटो आज, 3:30 pm की है।"));
+  it("spoken Hindi", () => expect(whereIs({ detection: laptop, name: "लैपटॉप", own: false, room: "Bedroom", lang: "hinglish", others: all, now }).speech).toBe("लैपटॉप को आख़िरी बार Bedroom में देखा गया था, बिस्तर पर, तकिया के दाईं तरफ़। यह फ़ोटो में दाईं तरफ़ है। कॉपी फ़ोटो में इससे नीचे है। फ़ोटो आज, 3:30 pm की है।"));
   it("the user's own name is kept", () => expect(go({ name: "My Office Laptop", own: true })).toContain("Your Office Laptop was"));
   it("says nothing it does not know", () => expect(go({ detection: det("9", "key", 0.45, 0.4, { photo_id: "alone" }), name: "Key" })).toBe("Your key was last seen in Bedroom. It is in the middle of the photo. The photo is from today, 3:30 pm."));
   it("what is beside it comes from the same photo only", () => {
@@ -78,6 +79,6 @@ describe("counting and describing", () => {
     const base = { name: { en: "shampoo bottles", hi: "शैंपू की बोतलें", hinglish: "shampoo ki bottles" }, room: "Bathroom", photos: 1, seenAt: "2026-12-20T10:00:00Z", now, lang: "en" as const };
     expect(counted({ ...base, things: [t(shelf), t(shelf), t(sink, { hidden: true }), t(sink, { sure: false })] }).answer).toContain("I can see 3 shampoo bottles in Bathroom: 2 on the shelf, 1 near the sink. 1 of them is partly hidden. There may be 1 more, but I can't be sure");
     expect(counted({ ...base, things: [] }).answer).toContain("I can't clearly see any shampoo bottles in Bathroom.");
-    expect(counted({ ...base, lang: "hi", things: [t(shelf)] }).answer).toContain("Bathroom में गिनती: 1 शैंपू की बोतलें (शेल्फ पर)");
+    expect(counted({ ...base, lang: "hinglish", things: [t(shelf)] }).speech).toContain("Bathroom में गिनती: 1 शैंपू की बोतलें (शेल्फ पर)");
   });
 });

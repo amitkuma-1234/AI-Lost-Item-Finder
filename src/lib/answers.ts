@@ -1,3 +1,4 @@
+import { roman } from "./roman";
 import type { Detection, Lang, Phrase } from "./types";
 
 const TZ = "Asia/Kolkata";
@@ -19,15 +20,16 @@ export function when(iso: string, lang: Lang, now = new Date(), tz = TZ): string
 export const placeOf = (d: Pick<Detection, "area" | "spot">, lang: Lang) => { const area = phrase(d.area, lang), spot = phrase(d.spot, lang); return [area, spot.toLowerCase() === area.toLowerCase() ? "" : spot].filter(Boolean); };
 /** "Headphones" and "keys" take "are", "glass" and "bus" do not. */
 export const plural = (name: string) => /[^su]s$/i.test(name.trim());
-type Said = { answer: string; speech: string };
-const both = (f: (l: Lang) => string, lang: Lang): Said => ({ answer: f(lang), speech: f(spokenLang(lang)) });
+export type Said = { answer: string; speech: string };
+/** Written answers use English letters only, also for names and words the user gave in Hindi script. Hindi is spoken from Hindi script. */
+export const both = (f: (l: Lang) => string, lang: Lang): Said => { const a = roman(f(lang)), s = spokenLang(lang); return { answer: a.charAt(0).toUpperCase() + a.slice(1), speech: s === "en" ? roman(f(s)) : f(s) }; };
 
 export function describe(d: Detection, name: string, room: string, lang: Lang, now?: Date, side?: Phrase | null): Said {
   return both((l) => {
     const place = [phrase(side ?? null, l), ...placeOf(d, l)].filter(Boolean).join(", "), w = when(d.seen_at, l, now);
     if (l === "en") return `${name} ${plural(name) ? "were" : "was"} last seen in ${room}${place && `: ${place}`}. Photo from ${w}.`;
     if (l === "hi") return `${name} को आख़िरी बार ${room} में देखा गया${place && `: ${place}`}। फ़ोटो: ${w}।`;
-    return `${name} last seen: ${room} mein${place && `, ${place}`}. Photo: ${w}.`;
+    return `${name} ko aakhri baar ${room} mein dekha gaya${place && `: ${place}`}. Photo: ${w}.`;
   }, lang);
 }
 export const many = (n: number, lang: Lang) => both((l) => ({ en: `I found ${n} matches. Newest first. Which one is yours?`, hi: `${n} चीज़ें मिलीं। सबसे नई पहले है। आपकी कौन सी है?`, hinglish: `${n} cheezein mili. Sabse nayi pehle hai. Aapki kaunsi hai?` })[l], lang);

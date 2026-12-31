@@ -4,7 +4,7 @@ export const PASSWORD = "correct-horse-9";
 export async function signup(page: Page, name: string) {
   const email = `${name.toLowerCase()}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}@example.com`;
   await page.goto("/signup"); await page.getByLabel("Your name").fill(name); await page.getByLabel("Email").fill(email); await page.getByLabel(/password/i).fill(PASSWORD);
-  await page.getByRole("button", { name: "Create account" }).click(); await page.waitForURL("**/home");
+  await page.getByRole("button", { name: "Create account" }).click(); await page.waitForURL("**/spaces");
   return email;
 }
 /** Second key in the 800x700 photo, where ai-server.mjs reports it. */
@@ -25,8 +25,8 @@ export async function upload(page: Page, size: keyof typeof KEY | string, taken:
 export async function addSpace(page: Page, name: string, place = "Home") {
   await page.goto("/spaces"); await expect(page.getByRole("heading", { name: "Your places" })).toBeVisible();
   const box = page.getByTestId("container").filter({ has: page.getByRole("heading", { name: place, exact: true }) });
-  if (await box.count()) await box.click(); else await page.getByRole("button", { name: place, exact: true }).click();
-  await page.waitForURL(/containers\/[0-9a-f-]{36}/); await page.getByLabel("Room name").fill(name); await page.locator("form", { has: page.getByLabel("Room name") }).getByRole("button", { name: "Add" }).click();
+  if (await box.count()) await box.getByRole("link").click(); else { await page.getByRole("button", { name: "Add New Place" }).click(); await page.getByRole("button", { name: place, exact: true }).click(); }
+  await page.waitForURL(/containers\/[0-9a-f-]{36}/); await page.getByRole("button", { name: "Add New Room" }).click(); await page.getByLabel("Room name").fill(name); await page.getByRole("button", { name: "Add", exact: true }).click();
   await page.getByRole("link", { name: new RegExp(name) }).click(); await page.waitForURL(/spaces\/[0-9a-f-]{36}/); return page.url().split("/").pop()!;
 }
 export async function ask(page: Page, text: string) { await page.getByLabel("Your question").fill(text); await page.getByRole("button", { name: "Ask", exact: true }).click(); }

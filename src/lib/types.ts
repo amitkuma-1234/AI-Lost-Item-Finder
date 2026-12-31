@@ -1,4 +1,6 @@
 export type Lang = "hi" | "en" | "hinglish";
+/** What the app writes: English, or Hindi in English letters. Hindi script ("hi") is only used for speaking and for understanding. */
+export type Written = "en" | "hinglish";
 export type LangSetting = Lang | "auto";
 export type Box = { x: number; y: number; w: number; h: number };
 export type Phrase = { en: string; hi: string; hinglish: string };
