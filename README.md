@@ -34,7 +34,14 @@ Password reset emails work in the same browser by default. To let the link open 
 
 ## Deploy
 
-Import this repository at [vercel.com/new](https://vercel.com/new), add the variables from `.env.example`, and set `NEXT_PUBLIC_SITE_URL` to the public address. Camera and microphone need HTTPS, which Vercel provides.
+**Vercel:** import this repository at [vercel.com/new](https://vercel.com/new), add the variables from `.env.example`, and set `NEXT_PUBLIC_SITE_URL` to the public address. Camera and microphone need HTTPS, which Vercel provides.
+
+**Cloudflare:** Workers & Pages > Create > import this repository, and name the Worker `ai-lost-item-finder` (another name must also be changed twice in `wrangler.jsonc`). Keep the build command `npm run build` and the deploy command `npx wrangler deploy`. Variables go in two places:
+
+- Settings > Build > Variables: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_SITE_URL`. The build stops with a message if one is missing.
+- Settings > Variables and Secrets, as secrets: `SUPABASE_SECRET_KEY`, `GEMINI_API_KEY`, and `GROQ_API_KEY` for speech.
+
+Photos are cleaned by Cloudflare Images there, because sharp cannot run on Workers. Its free plan covers 5,000 changes a month (about one per photo), and free Workers get 10 ms of processor time per request, which may be too little for a busy page.
 
 Before you open it to the public:
 

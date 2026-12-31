@@ -1,0 +1,15 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Must be the name of the Worker in the Cloudflare dashboard, here and under "services".
+  "name": "ai-lost-item-finder",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-17",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "ai-lost-item-finder" }],
+  // Cleans and shrinks photos. sharp, used elsewhere, cannot run on Cloudflare.
+  "images": { "binding": "IMAGES" },
+  // Keeps the variables that were typed into the dashboard.
+  "keep_vars": true,
+  "observability": { "enabled": true }
+}

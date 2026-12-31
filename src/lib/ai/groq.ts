@@ -1,9 +1,16 @@
 import "server-only";
-import sharp from "sharp";
 import { z } from "zod";
 import type { Verdict } from "../matching";
 import type { Phrase } from "../types";
+import { cloudflareImages, edit } from "../pixels";
 import { AiError, type Img } from "./provider";
+
+const tool = async () => (await import("sharp")).default; // not on Cloudflare, see pixels.ts
+async function small(img: Img): Promise<Buffer> {
+  const cloud = cloudflareImages();
+  if (cloud) return (await edit(cloud, img.data, [{ width: 1024, height: 1024, fit: "scale-down" }], 82)).data;
+  return (await tool())(img.data).resize(1024, 1024, { fit: "inside", withoutEnlargement: true }).jpeg({ quality: 82 }).toBuffer();
+}
 
 // Groq's vision model names things very well but draws boxes in the wrong place, so it only says what is there.
 // The offline detector then says where (see local.ts).
@@ -13,7 +20,7 @@ const call = (path: string, init: RequestInit, ms: number) => fetch(`${process.e
 const wait = (s: number) => new Promise((ok) => setTimeout(ok, s * 1000));
 
 async function chat<T>(schema: z.ZodType<T>, model: string, effort: string, system: string, parts: (string | Img)[], max: number, patience = 8, twice = true): Promise<T> {
-  const content = await Promise.all(parts.map(async (p) => (typeof p === "string" ? { type: "text", text: p } : { type: "image_url", image_url: { url: `data:image/jpeg;base64,${(await sharp(p.data).resize(1024, 1024, { fit: "inside", withoutEnlargement: true }).jpeg({ quality: 82 }).toBuffer()).toString("base64")}` } })));
+  const content = await Promise.all(parts.map(async (p) => (typeof p === "string" ? { type: "text", text: p } : { type: "image_url", image_url: { url: `data:image/jpeg;base64,${(await small(p)).toString("base64")}` } })));
   const body = (temperature: number) => JSON.stringify({ model, reasoning_effort: effort, temperature, max_completion_tokens: max, response_format: { type: "json_schema", json_schema: { name: "answer", strict: true, schema: z.toJSONSchema(schema) } }, messages: [{ role: "system", content: system }, { role: "user", content }] });
   const until = Date.now() + patience * 1000; // the free plan allows about three photos a minute
   for (let broke = false; ; ) {
@@ -58,7 +65,7 @@ export const lookAt = async <T>(schema: z.ZodType<T>, system: string, parts: (st
 
 /** Both objects go into one picture, because the free plan counts every picture as about 2000 tokens. */
 export async function groqCompare(known: Img, fresh: Img, system: string, question: string): Promise<Verdict> {
-  const [left, right] = await Promise.all([known, fresh].map((p) => sharp(p.data).resize(500, 500, { fit: "contain", background: "#fff" }).toBuffer()));
+  const sharp = await tool(), [left, right] = await Promise.all([known, fresh].map((p) => sharp(p.data).resize(500, 500, { fit: "contain", background: "#fff" }).toBuffer()));
   const data = await sharp({ create: { width: 1020, height: 500, channels: 3, background: "#000" } }).composite([{ input: left, left: 0, top: 0 }, { input: right, left: 520, top: 0 }]).jpeg({ quality: 88 }).toBuffer();
   return chat(z.object({ same: z.enum(["yes", "no", "unsure"]), confidence: z.number() }), EYES, "none", system, ["Left of the black line: the known object. Right of it: an object in a newer photo.", { ...known, data }, question], 60, 20);
 }

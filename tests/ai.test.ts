@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { cleanPhoto, crop } from "@/lib/images";
+import { withoutMetadata } from "@/lib/pixels";
 import { safeNext } from "@/lib/safe-next";
 
 let server: ChildProcess;
@@ -30,3 +31,9 @@ describe("photo cleaning", () => {
   it("crops at the photo's edge", async () => { const c = await crop(await cleanPhoto(await jpg(500, 400)), { x: 0.9, y: 0.9, w: 0.1, h: 0.1 }); expect(c.width).toBeGreaterThan(0); });
 });
 it("login never forwards to another site", () => { for (const bad of ["https://evil.example", "//evil.example", "/\\evil.example", "/\t/evil.example", "", null]) expect(safeNext(bad)).toMatch(/^\/(home)?$/); expect(safeNext("/invite/abc")).toBe("/invite/abc"); });
+it("on Cloudflare the GPS data is cut out of the file itself", async () => {
+  const dirty = await sharp({ create: { width: 60, height: 40, channels: 3, background: "#c33" } }).withExif({ IFD3: { GPSLatitudeRef: "N", GPSLatitude: "28/1 36/1 0/1" } }).jpeg().toBuffer(), clean = withoutMetadata(dirty);
+  expect((await sharp(dirty).metadata()).exif).toBeDefined(); const m = await sharp(clean).metadata(); expect(m.exif).toBeUndefined(); expect([m.width, m.height]).toEqual([60, 40]);
+  expect(await sharp(clean).raw().toBuffer()).toEqual(await sharp(dirty).raw().toBuffer()); // the picture is untouched
+  expect(() => withoutMetadata(Buffer.from("<svg/>"))).toThrow();
+});
